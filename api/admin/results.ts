@@ -5,7 +5,10 @@ export default async function handler(req:any,res:any){
   if(req.method==="GET"){
    const [summary,rows,markingQueue]=await Promise.all([
     sql`
-     SELECT count(*) FILTER(WHERE status IN ('awaiting_manual_mark','submitted','auto_submitted'))::int AS "awaitingMarking",
+     SELECT count(*) FILTER(WHERE status IN ('awaiting_manual_mark','submitted','auto_submitted') AND EXISTS(
+       SELECT 1 FROM attempt_answers aa JOIN questions q ON q.id=aa.question_id
+       WHERE aa.attempt_id=exam_attempts.id AND q.question_type IN ('essay','short_answer') AND aa.awarded_marks IS NULL
+      ))::int AS "awaitingMarking",
       count(*) FILTER(WHERE status='marked')::int AS "readyForReview",
       count(*) FILTER(WHERE status='released')::int AS "releasedResults",
       COALESCE(avg(percentage) FILTER(WHERE status IN ('marked','approved','released')),0)::numeric(6,2) AS "averagePercentage"
