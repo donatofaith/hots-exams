@@ -15,7 +15,7 @@ export function database() {
 function bearer(request: RequestLike) {
   const raw = request.headers.authorization;
   const header = Array.isArray(raw) ? raw[0] : raw;
-  const match = header?.match(/^Bearer\\s+(.+)$/i);
+  const match = header?.match(/^Bearer\s+(.+)$/i);
   if (!match) throw new ApiError(401, "Sign in to continue.");
   return match[1];
 }
