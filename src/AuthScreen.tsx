@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, MailCheck, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
 import { authClient } from "./auth-client";
 
 type AuthMode = "signIn" | "signUp";
@@ -273,51 +273,22 @@ export default function AuthScreen() {
 
   return (
     <main className="auth-shell">
-      <div className="auth-ambient auth-ambient-one" aria-hidden="true" />
-      <div className="auth-ambient auth-ambient-two" aria-hidden="true" />
-      <div className="auth-ambient auth-ambient-three" aria-hidden="true" />
-
-      <header className="auth-header">
-        <div className="auth-brand">
-          <div className="auth-logo">H</div>
-          <div className="auth-brand-copy">
-            <b>HOTS Exam Desk</b>
-            <small>EXAMINATION MANAGEMENT</small>
-          </div>
-        </div>
-        <div className="auth-header-secure"><ShieldCheck size={15} /> Secure administrator access</div>
-      </header>
-
       <div className="auth-layout">
-        <section className="auth-story">
-          <span className="auth-story-eyebrow"><Sparkles size={14} /> EXAM OPERATIONS, IN ONE PLACE</span>
-          <h1>Every examination.<br /><em>Under control.</em></h1>
-          <p className="auth-story-copy">Prepare question banks, manage candidates and oversee live examinations from one secure workspace.</p>
-          <div className="auth-feature-list">
-            <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Structured assessments</b><small>Courses, questions and exam settings in one place.</small></span></div>
-            <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Live examination oversight</b><small>Monitor active candidates and invigilation activity.</small></span></div>
-            <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Verified administrator access</b><small>Your workspace is protected before data is shown.</small></span></div>
-          </div>
-          <div className="auth-story-foot"><LockKeyhole size={15} /> A private workspace for authorised examination administrators.</div>
-        </section>
-
         <section className="auth-card glass-surface" aria-labelledby="auth-title">
-          <div className="auth-card-top">
-            <span className="auth-card-kicker"><ShieldCheck size={13} /> HOTS ADMIN PORTAL</span>
-            <span className="auth-card-mark">H</span>
+          <div className="auth-institution">
+            <img src="/hots-logo.jpg" alt="HOTS institutional logo" />
+            <h1>Heaven-Oriented Theological Seminary</h1>
           </div>
 
           <div className="auth-intro">
             <h2 id="auth-title">{isSuccess ? "Email verified." : isVerification ? "Check your inbox." : mode === "signIn" ? "Welcome back." : "Create your account."}</h2>
-            <p>
-              {isSuccess
-                ? <>Your email address <strong>{successEmail || email}</strong> is confirmed. Your account is ready for secure sign-in.</>
-                : isVerification
-                  ? <>We sent a six-digit verification code to <strong>{email}</strong>. Enter it below to finish setting up your account.</>
-                  : mode === "signIn"
-                    ? "Sign in to manage examinations, question banks and live sessions."
-                    : "Create the administrator account for your examination workspace."}
-            </p>
+            {(isSuccess || isVerification) && (
+              <p>
+                {isSuccess
+                  ? <>Your email address <strong>{successEmail || email}</strong> is confirmed.</>
+                  : <>Enter the six-digit verification code sent to <strong>{email}</strong>.</>}
+              </p>
+            )}
           </div>
 
           {isSuccess ? (
@@ -420,11 +391,9 @@ export default function AuthScreen() {
             </div>
           )}
 
-          <div className="auth-card-foot"><LockKeyhole size={14} /> Your session is checked before administrator data is returned.</div>
         </section>
       </div>
 
-      <footer className="auth-footer"><span>HOTS Exam Desk</span><span>Secure examination administration</span><span>© {new Date().getFullYear()} HOTS</span></footer>
     </main>
   );
 }
