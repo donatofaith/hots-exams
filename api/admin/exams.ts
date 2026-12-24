@@ -16,7 +16,7 @@ export default async function handler(req:any,res:any){
   if(req.method==="POST"){
    const body=parseBody(req),id=crypto.randomUUID();
    const title=stringValue(body.title,"Examination title",180),code=stringValue(body.courseCode??body.course,"Course code",24).toUpperCase();
-   const count=numberValue(body.count??body.questions,"Questions per attempt",1,60);
+   const count=numberValue(body.count??body.questions,"Questions per attempt",1,2147483647);
    const total=numberValue(body.total??body.totalMarks,"Total score",1,1000);
    const duration=numberValue(body.duration,"Duration",1,600),maxAttempts=numberValue(body.maxAttempts??body.attempts??1,"Allowed attempts",1,10);
    const opens=body.opens?new Date(String(body.opens)):null,closes=body.closes?new Date(String(body.closes)):null;
