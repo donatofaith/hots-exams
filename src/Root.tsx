@@ -9,11 +9,13 @@ export default function Root() {
   const [authorised, setAuthorised] = useState(false);
   const [checking, setChecking] = useState(false);
   const [failure, setFailure] = useState("");
+  const user = session.data?.user;
+  const emailVerified = user?.emailVerified === true;
 
   useEffect(() => {
     let active = true;
     if (session.isPending) return;
-    if (!session.data?.user) {
+    if (!user || !emailVerified) {
       setAuthorised(false);
       setChecking(false);
       setFailure("");
@@ -30,10 +32,13 @@ export default function Root() {
       })
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
-  }, [session.isPending, session.data?.user?.id]);
+  }, [session.isPending, user?.id, emailVerified]);
 
-  if (session.isPending || checking) return <main className="auth-shell"><section className="auth-card"><p>Checking your secure session…</p></section></main>;
-  if (!session.data?.user) return <AuthScreen />;
+  if (session.isPending) return <main className="auth-shell"><section className="auth-card"><p>Checking your secure session…</p></section></main>;
+  // An unverified sign-up is still inside the account setup flow. Never replace
+  // the OTP form with the administrator access screen before email verification.
+  if (!user || !emailVerified) return <AuthScreen />;
+  if (checking) return <main className="auth-shell"><section className="auth-card"><p>Checking your secure session…</p></section></main>;
   if (!authorised) return <main className="auth-shell"><section className="auth-card"><h1>Access not available</h1><p>{failure || "This account is not authorised to access the administrator workspace."}</p><button className="auth-submit" onClick={() => authClient.signOut()}>Sign out</button></section></main>;
   return <App />;
 }
