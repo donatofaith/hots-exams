@@ -26,7 +26,7 @@ const navigation: {title:string;items:{id:Page;label:string;icon:LucideIcon;badg
 function formatDate(date:string) {
   const value = new Date(date);
   if (Number.isNaN(value.getTime())) return date || "Not set";
-  return new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(value);
+  return new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"}).format(value);
 }
 function downloadCsv(name:string, content:string) {
   const url = URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
@@ -211,36 +211,122 @@ function App() {
     return <div className="preview-note"><AlertTriangle size={16}/><div><strong>{title}</strong><span>{children}</span></div><em>PREVIEW DATA</em></div>;
   }
   function Overview(){
-    const live=candidates.filter(c=>c.status!=="Submitted");
-    const average=live.length?Math.round(live.reduce((n,c)=>n+c.progress,0)/live.length):0;
-    const upcoming=exams.filter(e=>e.status!=="Completed").slice(0,3);
-    return <>
-      <Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/>
-      {dataLoading&&<div className="helper">Loading dashboard…</div>}
-      {dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Could not load dashboard data</strong><span>{dataError}</span></div></div>}
-      <div className="stats-grid">
-        <Stat label="Courses" value={String(courses.length)} note="Available courses" icon={BookOpen}/>
-        <Stat label="Questions" value={totalQuestions.toLocaleString()} note="In the question bank" icon={FileQuestion} tone="violet"/>
-        <Stat label="Examinations" value={String(exams.length)} note="Created assessments" icon={CalendarDays} tone="amber"/>
-        <Stat label="Active candidates" value={String(live.length)} note="Not yet submitted" icon={Users} tone="green"/>
-      </div>
-      <div className="overview-grid dashboard-overview">
-        <section className="panel dashboard-live">
-          <div className="panel-heading"><div><h2>Live examination</h2><p>Current candidate activity</p></div><Pill tone="success">Connected</Pill></div>
-          <div className="session-metrics">
-            <div><strong>{live.length}</strong><span>Active</span></div>
-            <div><strong>{live.filter(c=>c.status==="In progress").length}</strong><span>In progress</span></div>
-            <div><strong>{candidates.filter(c=>c.status==="Submitted").length}</strong><span>Submitted</span></div>
+    const now=Date.now();
+    const activeCandidates=candidates.filter(c=>c.status==="In progress");
+    const scheduledExams=exams.filter(e=>e.status==="Scheduled"||e.status==="Published");
+    const upcoming=exams
+      .filter(e=>e.opens&&new Date(e.opens).getTime()>=now&&(e.status==="Scheduled"||e.status==="Published"))
+      .sort((a,b)=>new Date(a.opens).getTime()-new Date(b.opens).getTime())
+      .slice(0,4);
+    const resultSummary=results?.summary||{};
+    const awaitingMarking=Number(resultSummary.awaitingMarking||0);
+    const readyForReview=Number(resultSummary.readyForReview||0);
+    const unreviewedFlags=invigilationEvents.filter((event:any)=>!event.reviewedAt&&["warning","critical"].includes(String(event.severity||"").toLowerCase()));
+    const recentEvents=invigilationEvents.slice(0,3);
+    const featuredCourses=[...courses].sort((a,b)=>b.questions-a.questions).slice(0,4);
+    const dateLabel=new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Lagos"}).format(new Date());
+    const openQuestionBank=()=>{
+      if(!courses.length){go("courses");notify("Create a course before adding questions.");return;}
+      setQuestionType("Multiple choice");setModal("question");
+    };
+    const createExam=()=>{
+      if(!courses.length){go("courses");notify("Create a course before scheduling an examination.");return;}
+      setExamQuestions("60");setExamMarks("100");setModal("exam");
+    };
+    return <div className="dashboard-page">
+      <section className="dashboard-hero">
+        <div className="dashboard-hero-top">
+          <div className="dashboard-hero-copy">
+            <span className="dashboard-kicker">HOTS EXAM DESK <i/> ADMINISTRATION</span>
+            <h1>Examination control centre</h1>
+            <p>Prepare question papers, oversee candidate sessions and move results through marking and release.</p>
           </div>
-          <Progress value={average}/>
-          <div className="session-foot"><span>Average progress <b>{average}%</b></span><button className="link-button" onClick={()=>go("monitoring")}>View monitoring <ChevronRight size={14}/></button></div>
+          <div className="dashboard-date"><CalendarDays size={17}/><span>{dateLabel}</span></div>
+        </div>
+        <div className="dashboard-hero-bottom">
+          <div className="dashboard-hero-actions">
+            <button className="btn btn-primary" onClick={createExam}><Plus size={16}/>Create examination</button>
+            <button className="btn dashboard-secondary-action" onClick={openQuestionBank}><FileQuestion size={16}/>Add questions</button>
+          </div>
+          <div className="dashboard-live-indicator"><span className="dashboard-live-dot"/><strong>{activeCandidates.length}</strong> candidates currently in progress</div>
+        </div>
+      </section>
+
+      {dataError&&<div className="dashboard-error"><AlertTriangle size={18}/><div><b>Dashboard data could not be loaded</b><span>{dataError}</span></div></div>}
+      {dataLoading&&<div className="dashboard-loading"><span/><span/><span/><span/></div>}
+
+      <section className="stats-grid dashboard-kpis grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Examination summary">
+        <div className="stat dashboard-kpi"><div className="stat-head"><span>Courses</span><i className="stat-icon blue"><BookOpen size={19}/></i></div><strong>{courses.length}</strong><small>Active course records</small></div>
+        <div className="stat dashboard-kpi"><div className="stat-head"><span>Question bank</span><i className="stat-icon violet"><FileQuestion size={19}/></i></div><strong>{totalQuestions.toLocaleString()}</strong><small>Reusable questions available</small></div>
+        <div className="stat dashboard-kpi"><div className="stat-head"><span>Scheduled papers</span><i className="stat-icon amber"><CalendarClock size={19}/></i></div><strong>{scheduledExams.length}</strong><small>Published or scheduled examinations</small></div>
+        <div className="stat dashboard-kpi"><div className="stat-head"><span>Active candidates</span><i className="stat-icon green"><Users size={19}/></i></div><strong>{activeCandidates.length}</strong><small>Currently taking an examination</small></div>
+      </section>
+
+      <section className="dashboard-main-grid grid grid-cols-1 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,.9fr)] gap-5">
+        <section className="panel dashboard-panel">
+          <div className="dashboard-section-heading">
+            <div><span className="dashboard-section-kicker">SESSION OVERSIGHT</span><h2>Candidate activity</h2><p>Students currently working on an examination.</p></div>
+            <button className="dashboard-text-link" onClick={()=>go("monitoring")}>Open monitoring <ChevronRight size={16}/></button>
+          </div>
+          {activeCandidates.length===0?<div className="dashboard-empty-state"><span className="dashboard-empty-icon"><MonitorCheck size={22}/></span><b>No active examination sessions</b><p>When students start a published examination, their progress and connection status will appear here.</p><button className="dashboard-text-link" onClick={()=>go("exams")}>View examinations <ChevronRight size={15}/></button></div>:<div className="dashboard-candidate-list">{activeCandidates.slice(0,5).map(candidate=><div className="dashboard-candidate" key={candidate.id}>
+            <span className="dashboard-avatar">{candidate.name.split(" ").map(part=>part[0]).join("").slice(0,2).toUpperCase()}</span>
+            <div className="dashboard-candidate-person"><b>{candidate.name}</b><small>{candidate.exam||"Examination in progress"}</small></div>
+            <div className="dashboard-candidate-progress"><div><span>Progress</span><b>{candidate.progress}%</b></div><Progress value={candidate.progress}/></div>
+            <Pill tone={candidate.connection==="Strong"?"success":candidate.connection==="Weak"?"warning":"neutral"}>{candidate.connection}</Pill>
+          </div>)}</div>}
+          {activeCandidates.length>5&&<div className="dashboard-list-footer"><span>Showing 5 of {activeCandidates.length} active candidates</span><button className="dashboard-text-link" onClick={()=>go("monitoring")}>View all <ChevronRight size={14}/></button></div>}
         </section>
-        <section className="panel dashboard-upcoming">
-          <div className="panel-heading"><div><h2>Upcoming examinations</h2></div><button className="link-button" onClick={()=>go("exams")}>View all <ChevronRight size={14}/></button></div>
-          {upcoming.length===0?<div className="empty dashboard-empty"><CalendarDays size={20}/><span>No examinations yet.</span></div>:<div className="upcoming-list">{upcoming.map(e=><div className="upcoming" key={e.id}><div className="date-box"><b>{Number.isNaN(new Date(e.opens).getTime())?"—":new Date(e.opens).getDate().toString().padStart(2,"0")}</b><small>{Number.isNaN(new Date(e.opens).getTime())?"TBD":new Intl.DateTimeFormat("en",{month:"short"}).format(new Date(e.opens)).toUpperCase()}</small></div><div><b>{e.title}</b><span>{e.course} · {e.duration} min</span><small>{formatDate(e.opens)}</small></div><Pill tone={e.status==="Scheduled"?"info":"neutral"}>{e.status}</Pill></div>)}</div>}
+
+        <section className="panel dashboard-panel">
+          <div className="dashboard-section-heading">
+            <div><span className="dashboard-section-kicker">EXAM CALENDAR</span><h2>Upcoming examinations</h2><p>Next published papers by opening time.</p></div>
+            <button className="dashboard-icon-link" onClick={()=>go("exams")} aria-label="View all examinations"><ChevronRight size={18}/></button>
+          </div>
+          {upcoming.length===0?<div className="dashboard-empty-state compact"><span className="dashboard-empty-icon"><CalendarDays size={21}/></span><b>No upcoming published papers</b><p>Scheduled examinations with a future opening time will be listed here.</p><button className="dashboard-text-link" onClick={createExam}>Schedule an examination <ChevronRight size={15}/></button></div>:<div className="dashboard-schedule-list">{upcoming.map(exam=>{
+            const date=new Date(exam.opens);
+            const courseName=courses.find(course=>course.code===exam.course)?.name||exam.course;
+            return <article className="dashboard-schedule-item" key={exam.id}>
+              <div className="dashboard-calendar-tile"><b>{new Intl.DateTimeFormat("en-GB",{day:"2-digit",timeZone:"Africa/Lagos"}).format(date)}</b><small>{new Intl.DateTimeFormat("en-GB",{month:"short",timeZone:"Africa/Lagos"}).format(date).toUpperCase()}</small></div>
+              <div className="dashboard-schedule-details"><b>{exam.title}</b><span>{courseName}</span><small><Clock3 size={13}/>{formatDate(exam.opens)} <i/> {exam.duration} min · {exam.count} questions</small></div>
+              <Pill tone={exam.status==="Scheduled"?"info":"success"}>{exam.status}</Pill>
+            </article>;
+          })}</div>}
         </section>
-      </div>
-    </>;
+      </section>
+
+      <section className="dashboard-lower-grid grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)] gap-5">
+        <section className="panel dashboard-panel">
+          <div className="dashboard-section-heading">
+            <div><span className="dashboard-section-kicker">ACADEMIC SETUP</span><h2>Course overview</h2><p>Question and student coverage across your courses.</p></div>
+            <button className="dashboard-text-link" onClick={()=>go("courses")}>All courses <ChevronRight size={15}/></button>
+          </div>
+          {featuredCourses.length===0?<div className="dashboard-empty-state compact"><span className="dashboard-empty-icon"><BookOpen size={21}/></span><b>No courses have been created</b><p>Create your first course to organise questions and examinations.</p><button className="dashboard-text-link" onClick={()=>setModal("course")}>Create a course <ChevronRight size={15}/></button></div>:<div className="dashboard-course-list">{featuredCourses.map(course=><div className="dashboard-course-row" key={course.id}>
+            <span className="dashboard-course-icon"><GraduationCap size={19}/></span>
+            <div className="dashboard-course-main"><b>{course.name}</b><small>{course.students} enrolled students</small></div>
+            <div className="dashboard-course-count"><b>{course.questions}</b><small>Questions</small></div>
+            <button className="dashboard-icon-link" onClick={()=>{setCourseFilter(course.code);go("questions");}} aria-label={"Open question bank for "+course.name}><ChevronRight size={17}/></button>
+          </div>)}</div>}
+        </section>
+
+        <section className="panel dashboard-panel dashboard-attention-panel">
+          <div className="dashboard-section-heading">
+            <div><span className="dashboard-section-kicker">REVIEW WORKFLOW</span><h2>Needs attention</h2><p>Items that may need an administrator's review.</p></div>
+          </div>
+          <div className="dashboard-attention-grid">
+            <button className="dashboard-attention-item" onClick={()=>go("results")}><span className="dashboard-attention-icon amber"><FileText size={18}/></span><span><b>{awaitingMarking}</b><small>Awaiting marking</small></span><ChevronRight size={16}/></button>
+            <button className="dashboard-attention-item" onClick={()=>go("results")}><span className="dashboard-attention-icon blue"><CheckCircle2 size={18}/></span><span><b>{readyForReview}</b><small>Ready for review</small></span><ChevronRight size={16}/></button>
+            <button className="dashboard-attention-item" onClick={()=>go("monitoring")}><span className="dashboard-attention-icon rose"><Flag size={18}/></span><span><b>{unreviewedFlags.length}</b><small>Unreviewed invigilation flags</small></span><ChevronRight size={16}/></button>
+          </div>
+          <div className="dashboard-recent-heading"><b>Recent invigilation activity</b><button className="dashboard-text-link" onClick={()=>go("monitoring")}>Open log <ChevronRight size={14}/></button></div>
+          {recentEvents.length===0?<p className="dashboard-no-events">No invigilation events have been recorded.</p>:<div className="dashboard-event-list">{recentEvents.map((event:any)=><div className="dashboard-event-row" key={event.id}>
+            <span className={"dashboard-event-marker "+String(event.severity||"info").toLowerCase()}><Activity size={14}/></span>
+            <div><b>{event.description||String(event.type||"Examination event").replaceAll("_"," ")}</b><small>{event.candidate||"Candidate"} · {formatDate(event.occurredAt)}</small></div>
+          </div>)}</div>}
+        </section>
+      </section>
+
+      <div className="dashboard-footer-note"><ShieldCheck size={16}/><span>Examination records, candidate progress and review counts are loaded from the HOTS database.</span><span className="dashboard-updated">{dataLoading?"Updating…":dataError?"Data unavailable":"Dashboard data loaded"}</span></div>
+    </div>;
   }
   function Courses(){
     const visible=courses.filter(c=>c.name.toLowerCase().includes(search.toLowerCase()));
