@@ -25,6 +25,19 @@ export default function AuthScreen() {
   const [resendAt, setResendAt] = useState(0);
   const [clock, setClock] = useState(Date.now());
   const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
+  const session = authClient.useSession();
+
+  // If the browser navigates or refreshes after sign-up, recover the OTP step
+  // from the still-unverified Neon Auth user instead of showing the login form.
+  useEffect(() => {
+    const user = session.data?.user;
+    if (user && user.emailVerified !== true) {
+      setEmail(user.email ?? "");
+      setMode("signUp");
+      setStep("verify");
+      setNotice("Your account is waiting for email verification. Enter the six-digit code we sent you.");
+    }
+  }, [session.data?.user?.id, session.data?.user?.email, session.data?.user?.emailVerified]);
 
   const resendSeconds = Math.max(0, Math.ceil((resendAt - clock) / 1000));
 
@@ -87,6 +100,10 @@ export default function AuthScreen() {
         otp: code,
       });
       if (result.error) throw result.error;
+
+      // Keep verification separate from login, even if Neon has an existing
+      // sign-up session in this browser.
+      await authClient.signOut().catch(() => undefined);
       setStep("success");
       setCode("");
     } catch (cause) {
