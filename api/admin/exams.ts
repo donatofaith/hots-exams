@@ -15,7 +15,7 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==="POST"){
    const body=parseBody(req),id=crypto.randomUUID();
-   const [defaults]=await sql`SELECT default_questions_per_exam AS questions,default_total_score AS total,default_duration_minutes AS duration,default_max_attempts AS attempts,default_score_mode::text AS "scoreMode",default_randomise_questions AS randomise,default_shuffle_options AS shuffle FROM platform_settings WHERE id=1`;
+   const [defaults]=await sql`SELECT default_questions_per_exam AS questions,default_total_score AS total,default_duration_minutes AS duration,default_max_attempts AS attempts,default_score_mode::text AS "scoreMode",default_randomise_questions AS randomise,default_shuffle_options AS shuffle,default_pass_score AS pass_score,default_allow_backtracking AS backtracking,default_show_result_immediately AS show_result_immediately FROM platform_settings WHERE id=1`;
    const title=stringValue(body.title,"Examination title",180),code=stringValue(body.courseCode??body.course,"Course code",24).toUpperCase();
    const count=numberValue(body.count??body.questions??defaults?.questions??60,"Questions per attempt",1,500);
    const total=numberValue(body.total??body.totalMarks??defaults?.total??100,"Total score",1,100000);
@@ -25,13 +25,15 @@ export default async function handler(req:any,res:any){
    const course=await sql` SELECT id FROM courses WHERE code=${code} AND is_active=true LIMIT 1 `;
    if(!course.length)throw new ApiError(400,"Select an active course.");
    const scoreMode=(body.scoreMode??defaults?.scoreMode)==="direct"?"direct":"normalise";
+   const passScore=numberValue(body.passScore??defaults?.pass_score??40,"Pass mark",0,total);
    const randomise=(body.randomise??defaults?.randomise)!==false,shuffle=(body.shuffle??defaults?.shuffle)!==false;
+   const backtracking=(body.backtracking??defaults?.backtracking)!==false,showResultImmediately=(body.showResultImmediately??defaults?.show_result_immediately)===true;
    await sql.transaction([
     sql`
-     INSERT INTO exams(id,course_id,title,status,opens_at,closes_at,duration_seconds,questions_per_attempt,total_score,score_mode,max_attempts,randomise_questions,shuffle_options,created_by)
-     VALUES(${id}::uuid,${course[0].id}::uuid,${title},'draft',${opens?.toISOString()??null}::timestamptz,${closes?.toISOString()??null}::timestamptz,${duration*60},${count},${total},${scoreMode}::hots_score_mode,${maxAttempts},${randomise},${shuffle},${admin.id}::uuid)
+     INSERT INTO exams(id,course_id,title,status,opens_at,closes_at,duration_seconds,questions_per_attempt,total_score,pass_score,score_mode,max_attempts,randomise_questions,shuffle_options,allow_backtracking,show_result_immediately,created_by)
+     VALUES(${id}::uuid,${course[0].id}::uuid,${title},'draft',${opens?.toISOString()??null}::timestamptz,${closes?.toISOString()??null}::timestamptz,${duration*60},${count},${total},${passScore},${scoreMode}::hots_score_mode,${maxAttempts},${randomise},${shuffle},${backtracking},${showResultImmediately},${admin.id}::uuid)
     `,
-    sql` INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(${admin.id}::uuid,'exam.created','exam',${id}::uuid,${JSON.stringify({title,courseCode:code,count,total,scoreMode})}::jsonb) `
+    sql` INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(${admin.id}::uuid,'exam.created','exam',${id}::uuid,${JSON.stringify({title,courseCode:code,count,total,passScore,scoreMode,backtracking,showResultImmediately})}::jsonb) `
    ]);
    const [created]=await sql`
     SELECT e.id,e.title,c.code AS course,e.opens_at AS opens,e.closes_at AS closes,e.duration_seconds/60 AS duration,e.questions_per_attempt AS count,e.total_score AS total,e.score_mode::text AS "scoreMode",e.status::text AS status,e.max_attempts AS "maxAttempts",e.randomise_questions AS randomise,e.shuffle_options AS shuffle
