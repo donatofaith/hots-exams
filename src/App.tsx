@@ -58,7 +58,6 @@ function App() {
   const [exams,setExams]=useState<Exam[]>([]);
   const [candidates,setCandidates]=useState<Candidate[]>([]);
   const [students,setStudents]=useState<Student[]>([]);
-  const [dashboard,setDashboard]=useState<any>(null);
   const [results,setResults]=useState<any>(null);
   const [invigilationEvents,setInvigilationEvents]=useState<any[]>([]);
   const [dataLoading,setDataLoading]=useState(true);
