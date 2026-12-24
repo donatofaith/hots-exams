@@ -245,10 +245,10 @@ function App() {
       {dataLoading&&<div className="helper">Loading dashboard…</div>}
       {dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Could not load dashboard data</strong><span>{dataError}</span></div></div>}
       <div className="stats-grid">
-        <Stat label="Courses" value={String(courses.length)} icon={BookOpen}/>
-        <Stat label="Questions" value={totalQuestions.toLocaleString()} icon={FileQuestion} tone="violet"/>
-        <Stat label="Examinations" value={String(exams.length)} icon={CalendarDays} tone="amber"/>
-        <Stat label="Active candidates" value={String(live.length)} icon={Users} tone="green"/>
+        <Stat label="Courses" value={String(courses.length)} note="Available courses" icon={BookOpen}/>
+        <Stat label="Questions" value={totalQuestions.toLocaleString()} note="In the question bank" icon={FileQuestion} tone="violet"/>
+        <Stat label="Examinations" value={String(exams.length)} note="Created assessments" icon={CalendarDays} tone="amber"/>
+        <Stat label="Active candidates" value={String(live.length)} note="Not yet submitted" icon={Users} tone="green"/>
       </div>
       <div className="overview-grid dashboard-overview">
         <section className="panel dashboard-live">
