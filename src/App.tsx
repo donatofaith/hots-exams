@@ -198,17 +198,21 @@ function App() {
     const required=["course_code","topic","question","type","correct_answer","marks"];
     const missing=required.filter(k=>at(k)<0);
     if(missing.length){notify("Missing columns: "+missing.join(", "));event.target.value="";return;}
-    const additions:Question[]=[];const errors:string[]=[];
+    const additions:any[]=[];const errors:string[]=[];
     rows.slice(1).forEach((row,index)=>{
       const get=(key:string)=>String(row[at(key)]??"").trim();
-      const course=get("course_code").toUpperCase();const marks=Number(get("marks"));const type=get("type").toLowerCase();
-      if(!courses.some(c=>c.code.toUpperCase()===course)||!get("question")||!get("correct_answer")||!Number.isFinite(marks)||marks<=0){errors.push(String(index+2));return;}
-      const label=type==="true_false"?"True / false":type==="essay"?"Essay":type==="short_answer"?"Short answer":type==="multiple_select"?"Multiple select":"Multiple choice";
-      additions.push({id:"QST-"+(Date.now()+index).toString().slice(-7),course,topic:get("topic")||"General",prompt:get("question"),type:label,marks,difficulty:get("difficulty")||"Medium"});
+      const courseCode=get("course_code").toUpperCase(),marks=Number(get("marks")),rawType=get("type").toLowerCase();
+      const type=rawType==="true_false"?"True / false":rawType==="essay"?"Essay":rawType==="short_answer"?"Short answer":rawType==="multiple_select"?"Multiple select":"Multiple choice";
+      const options=["A","B","C","D"].map(key=>({key,text:get("option_"+key.toLowerCase())})).filter(o=>o.text);
+      if(!courses.some(c=>c.code.toUpperCase()===courseCode)||!get("question")||!get("correct_answer")||!Number.isFinite(marks)||marks<=0||(type==="Multiple choice"||type==="Multiple select")&&options.length<2){errors.push(String(index+2));return;}
+      additions.push({courseCode,topic:get("topic")||"General",prompt:get("question"),type,marks,difficulty:get("difficulty")||"Medium",options,answer:get("correct_answer")});
     });
-    setQuestions(current=>[...additions,...current]);
-    setCourses(current=>current.map(c=>({...c,questions:c.questions+additions.filter(q=>q.course===c.code).length})));
-    notify(additions.length+" question(s) imported; "+errors.length+" row(s) need correction.");
+    try{
+      if(additions.length)await adminRequest("/api/admin/questions",{method:"POST",body:JSON.stringify({questions:additions})});
+      const refreshed=await adminRequest<{data:any[]}>("/api/admin/questions");
+      setQuestions(refreshed.data.map(q=>({id:q.id,course:q.courseCode,topic:q.topic,prompt:q.prompt,type:({single_choice:"Multiple choice",multiple_select:"Multiple select",true_false:"True / false",short_answer:"Short answer",essay:"Essay"} as Record<string,string>)[q.questionType]||q.questionType,marks:Number(q.marks),difficulty:String(q.difficulty||"medium").replace(/^./,v=>v.toUpperCase())})));
+      notify(additions.length+" question(s) saved; "+errors.length+" row(s) need correction.");
+    }catch(error){notify(error instanceof Error?error.message:"Question import failed.");}
     event.target.value="";
   }
   async function importStudents(event:ChangeEvent<HTMLInputElement>){
@@ -216,8 +220,14 @@ function App() {
     const rows=parseCsv(await file.text());if(rows.length<2){notify("No student rows found.");event.target.value="";return;}
     const headers=rows[0].map(v=>v.trim().toLowerCase());const nameAt=headers.indexOf("name"),idAt=headers.indexOf("student_id"),emailAt=headers.indexOf("email");
     if(nameAt<0||idAt<0||emailAt<0){notify("Student CSV requires name, student_id and email.");event.target.value="";return;}
-    const additions=rows.slice(1).filter(r=>r[nameAt]?.trim()&&r[idAt]?.trim()&&r[emailAt]?.trim()).map(r=>({name:r[nameAt].trim(),id:r[idAt].trim(),email:r[emailAt].trim(),courses:0,status:"Pending"}));
-    setStudents(current=>[...additions,...current]);notify(additions.length+" student record(s) imported to preview.");event.target.value="";
+    const additions=rows.slice(1).filter(r=>r[nameAt]?.trim()&&r[idAt]?.trim()&&r[emailAt]?.trim()).map(r=>({name:r[nameAt].trim(),studentNumber:r[idAt].trim(),email:r[emailAt].trim()}));
+    try{
+      if(additions.length)await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({students:additions})});
+      const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
+      setStudents(refreshed.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
+      notify(additions.length+" student record(s) saved.");
+    }catch(error){notify(error instanceof Error?error.message:"Student import failed.");}
+    event.target.value="";
   }
 
   const headings:Record<Page,{eyebrow:string;title:string;description:string}> = {
