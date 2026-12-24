@@ -1,4 +1,4 @@
-import { requireAdmin, sendError, sendMethodNotAllowed } from "../../server/admin";
+import { requireAdmin, sendError, sendMethodNotAllowed } from "../../server/admin.js";
 export default async function handler(req:any,res:any) {
   try {
     if(req.method!=="GET") return sendMethodNotAllowed(res,["GET"]);
