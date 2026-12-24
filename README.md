@@ -1,113 +1,89 @@
-# HOTS Exam Desk — Online CBT Examination Platform
+# HOTS Exam Desk
 
-A React + TypeScript starter for a dedicated online examination platform. The current UI is a **local preview with sample data**. It is not connected to a live database and must not be used for live examinations yet.
+A standalone computer-based testing (CBT) platform for managing course question banks and delivering timed online examinations.
 
-## Agreed first-release scope
+## Current status
 
-- 25–100 students expected to sit an examination at the same time.
-- Five to seven initial course spaces, with no artificial course-count limit in the application design.
-- Question entry by manual form and CSV bulk import.
-- Individual student accounts.
-- Timed examinations, automatic submission and objective marking.
-- Manual marking for essay/theory responses.
-- Results, attempt history and course-level reporting.
+**Interactive UI preview deployed. Backend is not yet connected.**
 
-## Technology architecture
-
-| Layer | Choice | Responsibility |
-|---|---|---|
-| Web application | React + TypeScript + Vite | Admin dashboard and student portal |
-| Identity | Neon Managed Better Auth | Individual admin/student accounts and sessions |
-| Database | Neon Postgres | Courses, questions, exams, attempts and results |
-| Browser database access | Neon Data API + Postgres RLS | Secure app queries with JWT-backed row policies |
-| Trusted exam operations | Neon Functions (or secured server functions) | Start attempt, autosave, submit, mark, create student accounts |
-| Hosting | Vercel or Cloudflare Pages | Static frontend hosting; select after initial setup |
-
-## Exam security rules
-
-1. Correct answer keys are stored separately from question prompts and options.
-2. Student browsers never receive answer keys before submission.
-3. The server records `started_at` and `deadline_at`; the browser countdown is display-only.
-4. Starting, saving and submitting an attempt must validate the authenticated student, exam availability, attempt allowance and server deadline.
-5. Objective scoring runs in trusted server-side code. Theory answers remain pending until an authorised marker grades them.
-6. The browser may contain only public Neon Auth and Data API URLs. Never expose `DATABASE_URL` or a privileged database credential in `VITE_*` variables.
-7. Admin permissions come from the protected `profiles.role` field, not user-editable auth metadata.
-
-## Run the local preview
-
-Requirements: Node.js 20.19+, 22.12+ or 24+.
-
-```bash
-npm install
-npm run dev
-```
-
-Open the local URL printed by Vite, normally `http://localhost:5173`.
-
-To check the project:
-
-```bash
-npm run typecheck
-npm run build
-```
-
-## Preview functions currently implemented
-
-- Overview dashboard with seven placeholder course spaces.
-- Course list and add-course form (browser-only demo state).
-- Question bank filter by course.
+The current site is a browser-only prototype:
+- Course dashboard with seven illustrative courses.
+- Create course records.
 - Add multiple-choice and true/false questions manually.
-- Download a CSV template.
-- Import CSV questions with required-column, course-code, answer and marks validation.
-- Examination draft form with course, question count, marks, schedule and duration.
-- Sample student directory and student sign-in preview.
-- Results dashboard placeholder.
+- Download a CSV question template and import question rows.
+- Create local examination drafts with duration and schedule.
+- View a sample student directory.
+- Open a sample student exam and test a local countdown and demo auto-marking.
 
-All changes in the preview are held in React state only. A refresh resets the sample records. Authentication, student invitations, publishing, secure timers, autosave, final submission and score calculations are not yet connected to a backend.
+Demo changes are saved in the current browser's local storage only. They are not shared with other users or stored in Neon. Sample users and sample scores are not real student records. Do not use the preview for actual examinations.
 
-## CSV question format
+## Agreed first-release requirements
 
-The template is available at `public/question-bank-template.csv` and contains these columns:
+- 25–100 students expected to take an examination concurrently.
+- Five to seven initial courses, with room to add more.
+- Manual question creation and bulk CSV import.
+- Individual student accounts.
+- Question banks grouped by course and topic.
+- Timed exams, server-enforced deadlines, autosave and automatic submission.
+- Random question and option ordering.
+- Automatic objective marking and manual theory/essay marking.
+- Result approval, publication, history and reports.
+
+## Architecture
+
+| Layer | Technology | Purpose |
+|---|---|---|
+| UI preview | HTML, CSS and JavaScript | Current interactive admin and student-demo screens |
+| Application | React + TypeScript (next implementation phase) | Maintainable admin and student portals |
+| Identity | Existing Neon Managed Better Auth | Individual admin and student accounts |
+| Database | Existing Neon Postgres project **Hots exam desk** | Courses, questions, exams, attempts and scores |
+| Data access | Neon Data API + Row-Level Security, or trusted server API | Authenticated, least-privilege access |
+| Exam lifecycle | Trusted server/database functions | Server-time deadline, autosave, submit and marking |
+| Hosting | Vercel | Preview and later production deployment |
+
+## Security requirements before live use
+
+1. Keep answer keys separate from student-visible question and option data.
+2. Never send correct answers or marking keys to student browsers before submission.
+3. Record attempt start and deadline on the server. A browser countdown is display-only.
+4. Validate student identity, exam availability, enrollment, attempt count and deadline on every attempt operation.
+5. Grade objective questions in trusted server-side code. Keep theory/essay answers pending until a permitted marker grades them.
+6. Protect administrative roles in the database; never trust user-editable profile metadata.
+7. Never put a privileged Postgres connection string, password, Neon API token or server secret in browser code or a `VITE_*` variable.
+
+## Neon project
+
+The Neon project already exists:
+- Name: **Hots exam desk**
+- Project ID: `muddy-bonus-43945124`
+- Default branch: `production`
+- PostgreSQL 18
+- Neon Managed Better Auth is already provisioned.
+
+The Neon Data API was not enabled at last inspection. Authentication and Data API configuration can be completed after the public UI preview is reviewed. Do not run the draft schema until its Neon Auth identity and RLS assumptions have been verified against the live Neon configuration.
+
+## CSV import format
+
+The intended template columns are:
 
 ```csv
 course_code,topic,question,type,option_a,option_b,option_c,option_d,correct_answer,marks
 ```
 
-Supported in this first import pass:
+Current preview import supports `single_choice` and `true_false`. The persistent importer must add full validation, duplicate detection, row-level error reporting and atomic database writes.
 
-- `single_choice`: supply at least two options and a `correct_answer` of A, B, C or D.
-- `true_false`: use `correct_answer` A for True or B for False. The two options can be left blank; True/False will be added automatically.
+## Development and release sequence
 
-Each `course_code` must already exist in the course list. Keep a copy of the import file as the source record for the questions. The backend phase will add import preview, duplicate detection, per-row error download and an atomic database import.
+1. Confirm the visual preview and navigation.
+2. Implement persistent course and question-bank management in Neon.
+3. Connect admin authentication and role protection.
+4. Implement exam construction, publishing and student access.
+5. Implement server-authoritative attempt timing, autosave, auto-submit and objective marking.
+6. Add manual marking, result approval and reporting.
+7. Add individual student accounts and course enrollment management.
+8. Run functional, security and concurrency tests for 25–100 simultaneous students.
+9. Only then promote a reviewed build to production.
 
-## Existing Neon project setup
+## Capacity
 
-The dedicated Neon project has already been created and is named **Hots exam desk**. Use that project for this application; do not create another project or reuse the database of another application.
-
-1. In the Neon Console, open **Hots exam desk** and confirm its default branch is ready.
-2. Enable **Managed Better Auth** for the project.
-3. Enable the **Neon Data API** and select Managed Better Auth as its authentication provider. Ensure Row-Level Security is enabled for every exposed application table.
-4. Review `database/schema/initial_schema.sql` before running it in this project's SQL Editor. Do not run the schema until the Neon Auth and Data API configuration is confirmed.
-5. Copy the Auth URL from **Settings → Better Auth → Project Info** and the Data API URL from **Data API**.
-6. Copy `.env.example` to `.env.local` and set `VITE_NEON_AUTH_URL` and `VITE_NEON_DATA_API_URL`. The Data API URL is a public HTTPS endpoint, not a Postgres connection string.
-7. Keep `DATABASE_URL` and `NEON_AUTH_JWKS_URL` server-side only. Never prefix them with `VITE_`.
-8. Create the first admin user using Managed Better Auth. Then, in the Neon SQL Editor, locate that verified user in `neon_auth.user` and insert the exact user ID into `public.profiles` with role `admin`.
-
-Do not paste real passwords or connection strings into source files or chat. Store server-only credentials in the hosting provider's environment settings.
-
-## Remaining backend work before real use
-
-- Connect Neon Managed Better Auth and route guards for admin/student roles.
-- Add secure admin student invitation/account creation.
-- Complete persistent CRUD for courses, categories, questions and answer keys, with strict RLS.
-- Add bulk CSV import into Postgres with a transaction and row-level error report.
-- Add exam builder backed by a saved question set or random selection rules.
-- Implement trusted endpoints for start attempt, save answer and submit/auto-submit.
-- Validate all exam dates and deadlines using database/server time.
-- Implement objective grading and manual marking workflow.
-- Build result publication and export.
-- Add audit logs, backups, rate limits and exam concurrency/load tests.
-
-## Capacity note
-
-The target is 25–100 concurrent students. Free-tier services have quotas and may pause, throttle or impose compute/storage limits. Capacity must be tested under realistic traffic before relying on the platform for a real examination. Do not promise a 100-student exam based only on the local preview or a free-plan badge. Run a load test and confirm the current Neon and hosting limits before launch.
+A free-tier preview does not guarantee production capacity. Review current Neon and Vercel quotas and perform a realistic concurrent-user load test before scheduling an actual examination.
