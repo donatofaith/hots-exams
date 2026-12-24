@@ -1,4 +1,4 @@
-import { audit,database,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin";
+import { audit,database,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin.js";
 export default async function handler(req:any,res:any) {
  try {
   const admin=await requireAdmin(req); const sql=database();
