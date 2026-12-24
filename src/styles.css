@@ -84,3 +84,42 @@ td small{font-size:10px}
   th,td{font-size:9pt!important;color:#111!important}
   .pill{border:1px solid #bbb;background:#fff!important;color:#111!important}
 }
+
+
+/* Academic interface visual system: deep ink, blue, teal, violet and restrained citrus. */
+:root{
+ --navy:#172b45;--ink:#26364b;--muted:#68788d;--line:#e4eaf0;
+ --blue:#527eb5;--green:#3d9683;--violet:#8976b8;--lemon:#d8df79;
+}
+body{font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:14px;background:#f4f7fa;color:#26364b}
+.sidebar{background:linear-gradient(180deg,#182d47 0%,#203b58 100%)}
+.brand-mark{background:linear-gradient(140deg,#79b4d8,#4e8eaa);color:#fff;box-shadow:0 8px 23px #315d7938}
+.nav-item.active{background:#2d4b69;box-shadow:inset 3px 0 #79b8c8}
+.nav-item.active>svg{color:#91c8d0}
+.btn-primary{background:#527fae;border-color:#527fae;color:#fff;box-shadow:0 4px 12px #527fae22}
+.btn-primary:hover{background:#416b98;border-color:#416b98;color:#fff}
+.link-button{color:#527fae}
+.progress span{background:linear-gradient(90deg,#5b91bd,#5ba99a)}
+.environment{background:#edf5fa;color:#47789e;border-color:#d8e8f1}
+.stat-icon.blue,.qa.blue{background:#eaf2f9;color:#527fae}
+.stat-icon.violet{background:#f0edf8;color:#8471b3}
+.stat-icon.green{background:#e9f5f1;color:#398b78}
+.stat-icon.amber{background:#f7f5e5;color:#8a853d}
+.stat-icon.rose{background:#fbefed;color:#bd7a70}
+.pill-info{background:#edf4f9;color:#527fae}
+.page-heading h1{font-size:clamp(24px,2vw,30px);font-weight:750;letter-spacing:-.55px}
+.page-heading p{font-size:13px;line-height:1.6}
+.panel-heading h2{font-size:14px}
+.panel-heading p{font-size:12px;line-height:1.5}
+.nav-item{font-size:13px;min-height:44px}
+.nav-caption{font-size:10px}
+.btn{font-size:12px;min-height:40px}
+.stat-head{font-size:12px}
+.stat>strong{font-size:28px}
+.stat>small,td,th,.setting-row b,.setting-row small{font-size:12px}
+.form-grid label{font-size:12px}
+.form-grid input,.form-grid select,.form-grid textarea{font-size:14px;min-height:44px}
+.form-grid label small{font-size:11px}
+.modal-title h2{font-size:21px}
+.modal-title small,.eyebrow{font-size:10px}
+.helper{display:none}
