@@ -106,7 +106,26 @@ function App() {
   const activeLabel=navigation.flatMap(group=>group.items).find(item=>item.id===page)?.label??"Overview";
   const totalQuestions=useMemo(()=>courses.reduce((n,c)=>n+c.questions,0),[courses]);
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3200);};
-  const go=(next:Page)=>{setPage(next);setSearch("");setMobileOpen(false);};
+  useEffect(()=>{
+    if(!window.history.state?.hotsExamDesk){
+      window.history.replaceState({hotsExamDesk:true,page:"overview"},"",window.location.href);
+    }
+    const handleBack=(event:PopStateEvent)=>{
+      const next=event.state?.hotsExamDesk?event.state.page:"overview";
+      const valid=navigation.flatMap(group=>group.items).some(item=>item.id===next);
+      setPage(valid?next:"overview");
+      setSearch("");
+      setMobileOpen(false);
+      setModal(null);
+    };
+    window.addEventListener("popstate",handleBack);
+    return ()=>window.removeEventListener("popstate",handleBack);
+  },[]);
+  const go=(next:Page)=>{
+    if(next===page)return;
+    window.history.pushState({hotsExamDesk:true,page:next},"",window.location.href);
+    setPage(next);setSearch("");setMobileOpen(false);
+  };
 
   async function saveCourse(event:FormEvent<HTMLFormElement>){
     event.preventDefault();const data=new FormData(event.currentTarget);
@@ -219,31 +238,33 @@ function App() {
   }
   function Overview(){
     const live=candidates.filter(c=>c.status!=="Submitted");
+    const average=live.length?Math.round(live.reduce((n,c)=>n+c.progress,0)/live.length):0;
+    const upcoming=exams.filter(e=>e.status!=="Completed").slice(0,3);
     return <>
       <Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/>
-      {dataLoading&&<div className="helper">Loading live examination records…</div>}{dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Live data could not be loaded</strong><span>{dataError}</span></div></div>}
+      {dataLoading&&<div className="helper">Loading dashboard…</div>}
+      {dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Could not load dashboard data</strong><span>{dataError}</span></div></div>}
       <div className="stats-grid">
-        <Stat label="Courses" value={String(courses.length)} note="Available in this workspace" icon={BookOpen}/>
-        <Stat label="Questions in bank" value={totalQuestions.toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
-        <Stat label="Upcoming examinations" value={String(exams.filter(e=>["Draft","Scheduled","Published"].includes(e.status)).length)} note="Drafts, scheduled and published papers" icon={CalendarDays} tone="amber"/>
-        <Stat label="Candidates in session" value={String(live.length)} note="Current active attempts" icon={Users} tone="green"/>
+        <Stat label="Courses" value={String(courses.length)} icon={BookOpen}/>
+        <Stat label="Questions" value={totalQuestions.toLocaleString()} icon={FileQuestion} tone="violet"/>
+        <Stat label="Examinations" value={String(exams.length)} icon={CalendarDays} tone="amber"/>
+        <Stat label="Active candidates" value={String(live.length)} icon={Users} tone="green"/>
       </div>
-      <div className="overview-grid">
-        <section className="panel">
-          <div className="panel-heading"><div><h2>Live examination session</h2><p>Current examination activity across all courses</p></div><Pill tone="success">Database connected</Pill></div>
-          <div className="session-metrics"><div><strong>{live.length}</strong><span>Active candidates</span></div><div><strong>{live.filter(c=>c.status==="In progress").length}</strong><span>In progress</span></div><div><strong>{candidates.filter(c=>c.status==="Submitted").length}</strong><span>Submitted</span></div><div><strong>{candidates.filter(c=>c.connection!=="Strong").length}</strong><span>Connection issues</span></div></div>
-          <Progress value={live.length?Math.round(live.reduce((n,c)=>n+c.progress,0)/live.length):0}/><div className="session-foot"><span>Average completion <b>{live.length?Math.round(live.reduce((n,c)=>n+c.progress,0)/live.length):0}%</b></span><button className="link-button" onClick={()=>go("monitoring")}>Open invigilator view <ChevronRight size={14}/></button></div>
-          <div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Progress</th><th>Connection</th><th>Status</th></tr></thead><tbody>{candidates.slice(0,4).map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.reg}</small></td><td><div className="table-progress"><Progress value={c.progress}/><b>{c.progress}%</b></div></td><td><Connection value={c.connection}/></td><td><Pill tone={c.status==="Reconnecting"?"warning":"success"}>{c.status}</Pill></td></tr>)}</tbody></table></div>
+      <div className="overview-grid dashboard-overview">
+        <section className="panel dashboard-live">
+          <div className="panel-heading"><div><h2>Live examination</h2><p>Current candidate activity</p></div><Pill tone="success">Connected</Pill></div>
+          <div className="session-metrics">
+            <div><strong>{live.length}</strong><span>Active</span></div>
+            <div><strong>{live.filter(c=>c.status==="In progress").length}</strong><span>In progress</span></div>
+            <div><strong>{candidates.filter(c=>c.status==="Submitted").length}</strong><span>Submitted</span></div>
+          </div>
+          <Progress value={average}/>
+          <div className="session-foot"><span>Average progress <b>{average}%</b></span><button className="link-button" onClick={()=>go("monitoring")}>View monitoring <ChevronRight size={14}/></button></div>
         </section>
-        <section className="panel">
-          <div className="panel-heading"><div><h2>Upcoming examinations</h2><p>Next on your schedule</p></div><button className="icon-btn" onClick={()=>go("exams")}><MoreHorizontal size={18}/></button></div>
-          <div className="upcoming-list">{exams.filter(e=>e.status!=="Completed").slice(0,3).map(e=><div className="upcoming" key={e.id}><div className="date-box"><b>{new Date(e.opens).getDate().toString().padStart(2,"0")}</b><small>{new Intl.DateTimeFormat("en",{month:"short"}).format(new Date(e.opens)).toUpperCase()}</small></div><div><b>{e.title}</b><span>{e.course} · {e.duration} min · {e.count} questions</span><small>{formatDate(e.opens)}</small></div><Pill tone={e.status==="Scheduled"?"info":"neutral"}>{e.status}</Pill></div>)}</div>
-          <button className="btn btn-secondary full" onClick={()=>go("exams")}>Manage examinations <ChevronRight size={14}/></button>
+        <section className="panel dashboard-upcoming">
+          <div className="panel-heading"><div><h2>Upcoming examinations</h2></div><button className="link-button" onClick={()=>go("exams")}>View all <ChevronRight size={14}/></button></div>
+          {upcoming.length===0?<div className="empty dashboard-empty"><CalendarDays size={20}/><span>No examinations yet.</span></div>:<div className="upcoming-list">{upcoming.map(e=><div className="upcoming" key={e.id}><div className="date-box"><b>{Number.isNaN(new Date(e.opens).getTime())?"—":new Date(e.opens).getDate().toString().padStart(2,"0")}</b><small>{Number.isNaN(new Date(e.opens).getTime())?"TBD":new Intl.DateTimeFormat("en",{month:"short"}).format(new Date(e.opens)).toUpperCase()}</small></div><div><b>{e.title}</b><span>{e.course} · {e.duration} min</span><small>{formatDate(e.opens)}</small></div><Pill tone={e.status==="Scheduled"?"info":"neutral"}>{e.status}</Pill></div>)}</div>}
         </section>
-      </div>
-      <div className="lower-grid">
-        <section className="panel"><div className="panel-heading"><div><h2>Course question banks</h2><p>Question volume by course from Neon</p></div><button className="link-button" onClick={()=>go("courses")}>All courses <ChevronRight size={14}/></button></div><div className="bank-bars">{courses.slice(0,6).map(c=><div className="bank-row" key={c.id}><div><b>{c.code}</b><span>{c.name}</span></div><Progress value={c.questions/220*100}/><strong>{c.questions}</strong></div>)}</div></section>
-        <section className="panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common administration tasks</p></div></div><div className="quick-actions"><button onClick={()=>setModal("question")}><i className="qa purple"><Plus size={16}/></i><span><b>Add question</b><small>Write a question manually</small></span><ChevronRight size={15}/></button><button onClick={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}}><i className="qa blue"><ClipboardCheck size={16}/></i><span><b>Build an examination</b><small>Set questions, time and marks</small></span><ChevronRight size={15}/></button><button onClick={()=>setModal("student")}><i className="qa green"><UserRound size={16}/></i><span><b>Add a student</b><small>Create a candidate record</small></span><ChevronRight size={15}/></button></div></section>
       </div>
     </>;
   }
@@ -324,15 +345,13 @@ function App() {
   return <div className="app">
     <aside className={"sidebar "+(mobileOpen?"sidebar-open":"")}>
       <div className="brand"><div className="brand-mark">H</div><div><b>HOTS Exam Desk</b><small>CBT ADMINISTRATION</small></div><button className="sidebar-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
-      <div className="workspace"><span>H</span><div><b>HOTS Workspace</b><small>Administration</small></div><ChevronDown size={14}/></div>
       <nav>{navigation.map(group=><div className="nav-group" key={group.title}><span className="nav-caption">{group.title}</span>{group.items.map(item=><button key={item.id} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>go(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.badge&&<em>{item.badge}</em>}</button>)}</div>)}</nav>
-      <div className="sidebar-security"><ShieldCheck size={18}/><div><b>Exam integrity</b><small>Protected answer keys<br/>Server-controlled timing</small></div></div>
       <div className="admin-profile"><span>AD</span><div><b>Platform Admin</b><small>Administrator</small></div><MoreHorizontal size={17}/></div>
     </aside>
     {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close menu"/>}
     <main className="main">
-      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu size={19}/></button><div className="crumb">HOTS Exam Desk <ChevronRight size={13}/><b>{activeLabel}</b></div></div><div className="top-right"><span className="environment"><i/> PREVIEW ENVIRONMENT</span><button className="icon-btn notification" onClick={()=>notify("No new notifications in this preview.")}><Bell size={17}/><i/></button><div className="top-admin"><span>AD</span><div><b>Admin</b><small>Workspace owner</small></div><ChevronDown size={13}/></div></div></header>
-      <div className="content">{pageNode}<footer><span>HOTS Exam Desk <b>·</b> Administration workspace</span><span>Development preview <b>·</b> Not for live examinations</span></footer></div>
+      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={19}/></button><div className="crumb">HOTS Exam Desk <ChevronRight size={13}/><b>{activeLabel}</b></div></div></header>
+      <div className="content">{pageNode}</div>
     </main>
     {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><section className="modal" role="dialog" aria-modal="true"><div className="modal-title"><div><small>HOTS ADMINISTRATION</small><h2>{modal==="course"?"Create course":modal==="question"?"Add a question":modal==="exam"?"Build examination":modal==="student"?"Add student record":"Candidate details"}</h2></div><button className="icon-btn" onClick={()=>setModal(null)}><X size={18}/></button></div>
       {modal==="course"&&<form onSubmit={saveCourse}><div className="form-grid"><label>Course code<input name="code" placeholder="e.g. CSC 201" required/></label><label>Course name<input name="name" placeholder="Course title" required/></label><label className="wide">Department<select name="department"><option>Computing</option><option>Sciences</option><option>General Studies</option><option>Engineering</option><option>Business</option><option>Other</option></select></label></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Create course</button></div></form>}

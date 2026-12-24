@@ -276,9 +276,8 @@ export default function AuthScreen() {
       <div className="auth-layout">
         <section className="auth-card glass-surface" aria-labelledby="auth-title">
           <div className="auth-institution">
-            <img src="/hots-logo.jpg" alt="HOTS institutional logo" />
+            <img src="/hots-logo.jpg" alt="HOTS logo" />
             <div className="auth-product-name">HOTS Exam Desk</div>
-            <h1>Heaven-Oriented Theological Seminary</h1>
           </div>
 
           <div className="auth-intro">
