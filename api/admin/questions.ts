@@ -46,12 +46,14 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==="POST"){
    const body=parseBody(req),inputs=Array.isArray(body.questions)?body.questions:[body];
-   if(inputs.length<1||inputs.length>500)throw new ApiError(400,"Submit between 1 and 500 questions at a time.");
+   if(inputs.length<1||inputs.length>60)throw new ApiError(400,"Submit between 1 and 60 questions at a time.");
    const items=inputs.map(normalise),codes=[...new Set(items.map((x:any)=>x.courseCode))];
    const available=await sql` SELECT id,code FROM courses WHERE is_active=true AND code=ANY(${codes}::text[]) `;
    const ids=new Map(available.map((x:any)=>[x.code,x.id]));
    const missing=codes.filter((code:string)=>!ids.has(code));
    if(missing.length)throw new ApiError(400,"Unknown course code(s): "+missing.join(", "));
+   const totals=await sql`SELECT c.code,count(q.id)::int AS total FROM courses c LEFT JOIN questions q ON q.course_id=c.id AND q.is_active=true WHERE c.code=ANY(${codes}::text[]) GROUP BY c.code`;
+   for(const code of codes){const existing=Number(totals.find((row:any)=>row.code===code)?.total??0);const incoming=items.filter((item:any)=>item.courseCode===code).length;if(existing+incoming>60)throw new ApiError(409,"The "+code+" question bank is limited to 60 active questions. "+existing+" already exist.");}
    const queries:any[]=[],created:string[]=[];
    for(const item of items){
     const id=crypto.randomUUID();created.push(id);const courseId=ids.get(item.courseCode);
