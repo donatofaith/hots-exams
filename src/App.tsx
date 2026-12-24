@@ -19,7 +19,7 @@ type Student = {name:string;id:string;email:string;courses:number;status:string}
 
 const navigation: {title:string;items:{id:Page;label:string;icon:LucideIcon;badge?:string}[]}[] = [
   {title:"EXAMINATION MANAGEMENT",items:[{id:"overview",label:"Overview",icon:LayoutDashboard},{id:"courses",label:"Courses",icon:BookOpen},{id:"questions",label:"Question bank",icon:FileQuestion},{id:"exams",label:"Examinations",icon:ClipboardCheck}]},
-  {title:"EXAMINATION OPERATIONS",items:[{id:"monitoring",label:"Live monitoring",icon:MonitorCheck,badge:"3"},{id:"students",label:"Students",icon:Users},{id:"results",label:"Results & marking",icon:BarChart3}]},
+  {title:"EXAMINATION OPERATIONS",items:[{id:"monitoring",label:"Live monitoring",icon:MonitorCheck},{id:"students",label:"Students",icon:Users},{id:"results",label:"Results & marking",icon:BarChart3}]},
   {title:"WORKSPACE",items:[{id:"settings",label:"Settings",icon:Settings2}]}
 ];
 
@@ -69,13 +69,12 @@ function App() {
     async function load(){
       setDataLoading(true);setDataError("");
       try{
-        const [courseData,questionData,examData,studentData,monitorData,dashboardData,resultData]=await Promise.all([
+        const [courseData,questionData,examData,studentData,monitorData,resultData]=await Promise.all([
           adminRequest<{data:any[]}>("/api/admin/courses"),
           adminRequest<{data:any[]}>("/api/admin/questions"),
           adminRequest<{data:any[]}>("/api/admin/exams"),
           adminRequest<{data:any[]}>("/api/admin/students"),
           adminRequest<{data:any[];events:any[]}>("/api/admin/monitoring"),
-          adminRequest<{data:any}>("/api/admin/dashboard"),
           adminRequest<{data:any}>("/api/admin/results")
         ]);
         if(!active)return;
@@ -84,7 +83,7 @@ function App() {
         setExams(examData.data.map(e=>({id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration||0),count:Number(e.count||0),total:Number(e.total||0),scoreMode:e.scoreMode,status:String(e.status||"draft").replace(/^./,v=>v.toUpperCase())})));
         setStudents(studentData.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
         setCandidates(monitorData.data.map((p:any)=>({id:p.id,name:p.name,reg:p.registrationNumber,exam:p.exam+" · "+p.courseCode,answered:Number(p.answered||0),total:Number(p.total||0),progress:Number(p.progress||0),elapsed:new Date((Number(p.elapsedSeconds)||0)*1000).toISOString().slice(11,19),connection:p.connection,saved:p.lastSavedAt?new Date(p.lastSavedAt).toLocaleTimeString():"—",events:Number(p.flags||0),status:String(p.status||"").replace(/^./,v=>v.toUpperCase())})));
-        setDashboard(dashboardData.data);setResults(resultData.data);setInvigilationEvents(monitorData.events||[]);
+        setResults(resultData.data);setInvigilationEvents(monitorData.events||[]);
       }catch(error){if(active)setDataError(error instanceof Error?error.message:"Could not load examination records.");}
       finally{if(active)setDataLoading(false);}
     }
@@ -225,10 +224,10 @@ function App() {
       <Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/>
       {dataLoading&&<div className="helper">Loading live examination records…</div>}{dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Live data could not be loaded</strong><span>{dataError}</span></div></div>}
       <div className="stats-grid">
-        <Stat label="Courses" value={String(dashboard?.courses??courses.length)} note="Available in this workspace" icon={BookOpen}/>
-        <Stat label="Questions in bank" value={Number(dashboard?.questions??totalQuestions).toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
-        <Stat label="Upcoming examinations" value={String(dashboard?.upcoming??exams.filter(e=>e.status==="Draft"||e.status==="Scheduled").length)} note="Drafts, scheduled and published papers" icon={CalendarDays} tone="amber"/>
-        <Stat label="Candidates in session" value={String(dashboard?.activeAttempts??live.length)} note="Current active attempts" icon={Users} tone="green"/>
+        <Stat label="Courses" value={String(courses.length)} note="Available in this workspace" icon={BookOpen}/>
+        <Stat label="Questions in bank" value={totalQuestions.toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
+        <Stat label="Upcoming examinations" value={String(exams.filter(e=>["Draft","Scheduled","Published"].includes(e.status)).length)} note="Drafts, scheduled and published papers" icon={CalendarDays} tone="amber"/>
+        <Stat label="Candidates in session" value={String(live.length)} note="Current active attempts" icon={Users} tone="green"/>
       </div>
       <div className="overview-grid">
         <section className="panel">
