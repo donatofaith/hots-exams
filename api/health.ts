@@ -6,7 +6,7 @@ export async function GET() {
   }
   try {
     const sql = neon(process.env.DATABASE_URL);
-    await sql\`select 1 as ok\`;
+    await sql`select 1 as ok`;
     return Response.json({ status: "ok", database: "Neon Postgres" });
   } catch {
     return Response.json({ status: "unavailable", database: "Neon Postgres" }, { status: 503 });
