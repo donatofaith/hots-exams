@@ -1,4 +1,4 @@
-import { ApiError,audit,database,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin";
+import { ApiError,audit,database,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin.js";
 function normalise(value:unknown){
  if(!value||typeof value!=="object"||Array.isArray(value))throw new ApiError(400,"Each student must be an object.");
  const item=value as Record<string,unknown>;
