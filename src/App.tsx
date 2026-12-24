@@ -395,8 +395,36 @@ function App() {
     <section className="panel table-panel"><div className="panel-heading"><div><h2>Marking and approval queue</h2><p>Live result records from the examination database.</p></div><span className="toolbar-count">{rows.length} records</span></div><div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Examination</th><th>Objective / raw score</th><th>Final score</th><th>Percentage</th><th>Workflow</th><th>Action</th></tr></thead><tbody>{rows.map((r:any)=><tr key={r.id}><td><b>{r.candidate}</b><small>{r.studentId}</small></td><td><b>{r.examination}</b><small>{r.courseCode}</small></td><td>{r.rawScore??"—"} / {r.totalScore??"—"}</td><td>{r.finalScore??"—"}</td><td>{r.percentage==null?"—":Number(r.percentage).toFixed(1)+"%"}</td><td><Pill tone={r.status==="released"?"success":r.status==="marked"?"info":"warning"}>{String(r.status||"").replaceAll("_"," ")}</Pill></td><td>{r.status==="marked"?<button className="btn btn-quiet small" onClick={()=>transition(r.id,"approve")}>Approve</button>:r.status==="approved"?<button className="btn btn-quiet small" onClick={()=>transition(r.id,"release")}>Release</button>:"—"}</td></tr>)}</tbody></table>{rows.length===0&&<div className="empty"><ClipboardCheck size={22}/><b>No submitted results yet</b><span>Results will appear here after candidates submit examinations.</span></div>}</div></section>
     <div className="helper"><CheckCircle2 size={15}/> Written marks are validated against each question's maximum. Approval and release are separate audited actions.</div></>;
   }
+  async function saveSettings(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const next={adminDisplayName:String(d.get("adminDisplayName")||"").trim(),defaultQuestions:Number(d.get("defaultQuestions")),defaultTotal:Number(d.get("defaultTotal")),defaultPass:Number(d.get("defaultPass")),defaultDuration:Number(d.get("defaultDuration")),defaultAttempts:Number(d.get("defaultAttempts")),scoreMode:String(d.get("scoreMode")),randomise:d.get("randomise")==="on",shuffle:d.get("shuffle")==="on",backtracking:d.get("backtracking")==="on",showResultImmediately:d.get("showResultImmediately")==="on"};
+    if(!next.adminDisplayName||next.defaultQuestions<1||next.defaultQuestions>500||next.defaultTotal<=0||next.defaultPass<0||next.defaultPass>next.defaultTotal){notify("Check the administrator name and examination defaults.");return;}
+    setSettingsSaving(true);
+    try{const saved=await adminRequest<{data:any}>("/api/admin/settings",{method:"PATCH",body:JSON.stringify(next)});setAdminSettings(saved.data);notify("Platform settings saved.");}
+    catch(error){notify(error instanceof Error?error.message:"Settings could not be saved.");}
+    finally{setSettingsSaving(false);}
+  }
   function Settings(){
-    return <><Header/><section className="panel"><div className="panel-heading"><div><h2>Examination defaults</h2><p>Set the starting values for new examinations. Each examination can use its own settings.</p></div><Target size={18}/></div><div className="setting-row"><div><b>Questions per examination</b><small>Starting value for a new examination; change it in the examination form.</small></div><strong>60 · editable</strong></div><div className="setting-row"><div><b>Total score</b><small>Starting mark allocation for a new examination.</small></div><strong>100 marks · editable</strong></div><div className="setting-row"><div><b>Score calculation</b><small>Choose the scoring method separately for each examination.</small></div><strong>Per examination</strong></div><div className="setting-row"><div><b>Allowed attempts</b><small>Set the permitted attempts when creating an examination.</small></div><strong>Per examination</strong></div></section></>;
+    return <><Header/><form className="panel settings-form" onSubmit={saveSettings}>
+      <div className="panel-heading"><div><h2>Administrator profile</h2><p>Choose the name displayed in the HOTS administration workspace.</p></div><UserRoundCog size={20}/></div>
+      <div className="form-grid settings-fields"><label className="wide">Display name<input name="adminDisplayName" defaultValue={adminSettings.adminDisplayName||"Super Admin"} maxLength={80} required/></label></div>
+      <div className="panel-heading settings-subheading"><div><h2>Examination defaults</h2><p>These values prefill new examinations. You can still adjust each paper individually.</p></div><Target size={18}/></div>
+      <div className="form-grid settings-fields">
+        <label>Questions per examination<input name="defaultQuestions" type="number" min="1" max="500" defaultValue={adminSettings.defaultQuestions??60} required/></label>
+        <label>Total score<input name="defaultTotal" type="number" min="1" step="0.25" defaultValue={adminSettings.defaultTotal??100} required/></label>
+        <label>Pass mark<input name="defaultPass" type="number" min="0" step="0.25" defaultValue={adminSettings.defaultPass??40} required/></label>
+        <label>Duration (minutes)<input name="defaultDuration" type="number" min="1" max="600" defaultValue={adminSettings.defaultDuration??60} required/></label>
+        <label>Allowed attempts<select name="defaultAttempts" defaultValue={String(adminSettings.defaultAttempts??1)}><option value="1">1 attempt</option><option value="2">2 attempts</option><option value="3">3 attempts</option><option value="4">4 attempts</option><option value="5">5 attempts</option></select></label>
+        <label>Score calculation<select name="scoreMode" defaultValue={adminSettings.scoreMode||"normalise"}><option value="normalise">Normalise to total score</option><option value="direct">Use question marks directly</option></select></label>
+      </div>
+      <div className="settings-toggles">
+        <label className="toggle-row"><span><b>Randomise question order</b><small>Shuffle question order for each candidate.</small></span><input name="randomise" type="checkbox" defaultChecked={adminSettings.randomise!==false}/></label>
+        <label className="toggle-row"><span><b>Shuffle answer options</b><small>Vary answer option order where supported.</small></span><input name="shuffle" type="checkbox" defaultChecked={adminSettings.shuffle!==false}/></label>
+        <label className="toggle-row"><span><b>Allow students to revisit questions</b><small>Allow candidates to return to earlier questions.</small></span><input name="backtracking" type="checkbox" defaultChecked={adminSettings.backtracking!==false}/></label>
+        <label className="toggle-row"><span><b>Show results immediately</b><small>Keep disabled when results should wait for admin review and release.</small></span><input name="showResultImmediately" type="checkbox" defaultChecked={adminSettings.showResultImmediately===true}/></label>
+      </div>
+      <div className="modal-actions settings-actions"><span>Changes are saved to the production database.</span><button className="btn btn-primary" disabled={settingsSaving}><Save size={15}/>{settingsSaving?"Saving…":"Save settings"}</button></div>
+    </form></>;
   }
 
   const pageNode=page==="overview"?<Overview/>:page==="courses"?<Courses/>:page==="questions"?<Questions/>:page==="exams"?<Exams/>:page==="monitoring"?<Monitoring/>:page==="students"?<Students/>:page==="results"?<Results/>:<Settings/>;
