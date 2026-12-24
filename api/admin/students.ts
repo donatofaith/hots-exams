@@ -15,7 +15,7 @@ export default async function handler(req:any,res:any){
     SELECT s.id,s.full_name AS name,s.student_number AS "studentId",s.email,s.account_status::text AS status,
      s.created_at AS "createdAt",s.auth_user_id AS "authUserId",
      COALESCE((SELECT count(*)::int FROM course_enrollments ce WHERE ce.student_id=s.auth_user_id AND ce.status='active'),0) AS courses
-    FROM student_records s ORDER BY s.created_at DESC LIMIT 3000
+    FROM student_records s JOIN app_users au ON au.auth_user_id=s.auth_user_id AND au.role='student' AND au.account_status='active' JOIN neon_auth."user" u ON u.id=s.auth_user_id AND u."emailVerified"=true ORDER BY s.created_at DESC LIMIT 3000
    `;
    return res.status(200).json({data:rows});
   }
