@@ -3,19 +3,48 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, MailCheck, ShieldCh
 import { authClient } from "./auth-client";
 
 type AuthMode = "signIn" | "signUp";
-type AuthStep = "auth" | "requestVerification" | "verify" | "success";
+type AuthStep = "auth" | "verify" | "success";
 
+const FLOW_KEY = "hots.auth-flow";
+const PENDING_EMAIL_KEY = "hots.pending-email";
+const SUCCESS_EMAIL_KEY = "hots.success-email";
+
+function storageGet(key: string) {
+  try { return window.sessionStorage.getItem(key) ?? ""; } catch { return ""; }
+}
+function storageSet(key: string, value: string) {
+  try { window.sessionStorage.setItem(key, value); } catch { /* Keep the current screen usable when storage is unavailable. */ }
+}
+function storageRemove(key: string) {
+  try { window.sessionStorage.removeItem(key); } catch { /* No-op. */ }
+}
+function initialStep(): AuthStep {
+  const flow = storageGet(FLOW_KEY);
+  return flow === "success" ? "success" : flow === "verify" ? "verify" : "auth";
+}
+function initialEmail() {
+  return storageGet(PENDING_EMAIL_KEY) || storageGet(SUCCESS_EMAIL_KEY);
+}
 function messageFrom(cause: unknown, fallback: string) {
   if (cause instanceof Error && cause.message) return cause.message;
   if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") return cause.message;
   return fallback;
 }
+function isExistingAccountError(cause: unknown) {
+  if (!cause || typeof cause !== "object") return false;
+  const candidate = cause as { code?: unknown; message?: unknown };
+  const code = typeof candidate.code === "string" ? candidate.code.toLowerCase() : "";
+  const message = typeof candidate.message === "string" ? candidate.message.toLowerCase() : "";
+  return ["user_already_exists", "email_already_exists", "account_already_exists"].includes(code)
+    || /email (is )?already (registered|in use|exists)|user already exists|account already exists|duplicate email/.test(message);
+}
 
 export default function AuthScreen() {
-  const [mode, setMode] = useState<AuthMode>("signIn");
-  const [step, setStep] = useState<AuthStep>("auth");
+  const [mode, setMode] = useState<AuthMode>(() => initialStep() === "success" ? "signUp" : "signIn");
+  const [step, setStep] = useState<AuthStep>(initialStep);
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
+  const [successEmail, setSuccessEmail] = useState(() => storageGet(SUCCESS_EMAIL_KEY));
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -26,20 +55,32 @@ export default function AuthScreen() {
   const [clock, setClock] = useState(Date.now());
   const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
   const session = authClient.useSession();
+  const resendSeconds = Math.max(0, Math.ceil((resendAt - clock) / 1000));
+  const isVerification = step === "verify";
+  const isSuccess = step === "success";
 
-  // If the browser navigates or refreshes after sign-up, recover the OTP step
-  // from the still-unverified Neon Auth user instead of showing the login form.
+  // Recover the exact signup step after a refresh. A verified session created
+  // during OTP verification is held on the success screen until the user
+  // explicitly chooses Continue to sign in.
   useEffect(() => {
     const user = session.data?.user;
-    if (user && user.emailVerified !== true) {
-      setEmail(user.email ?? "");
+    if (!user?.email) return;
+
+    setEmail(user.email);
+    if (user.emailVerified === true && storageGet(FLOW_KEY) === "verify") {
+      storageSet(FLOW_KEY, "success");
+      storageSet(SUCCESS_EMAIL_KEY, user.email);
+      storageRemove(PENDING_EMAIL_KEY);
+      setSuccessEmail(user.email);
+      setStep("success");
       setMode("signUp");
+    } else if (user.emailVerified !== true) {
+      storageSet(FLOW_KEY, "verify");
+      storageSet(PENDING_EMAIL_KEY, user.email);
       setStep("verify");
-      setNotice("Your account is waiting for email verification. Enter the six-digit code we sent you.");
+      setMode("signUp");
     }
   }, [session.data?.user?.id, session.data?.user?.email, session.data?.user?.emailVerified]);
-
-  const resendSeconds = Math.max(0, Math.ceil((resendAt - clock) / 1000));
 
   useEffect(() => {
     if (!resendAt) return;
@@ -53,6 +94,19 @@ export default function AuthScreen() {
     setResendAt(now + 60_000);
   }
 
+  function showVerification(emailAddress: string, confirmation: string) {
+    storageSet(FLOW_KEY, "verify");
+    storageSet(PENDING_EMAIL_KEY, emailAddress);
+    storageRemove(SUCCESS_EMAIL_KEY);
+    setEmail(emailAddress);
+    setCode("");
+    setSuccessEmail("");
+    setStep("verify");
+    setMode("signUp");
+    startResendCooldown();
+    setNotice(confirmation);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -61,46 +115,44 @@ export default function AuthScreen() {
 
     try {
       if (mode === "signUp") {
+        const normalizedEmail = email.trim().toLowerCase();
+        storageSet(FLOW_KEY, "verify");
+        storageSet(PENDING_EMAIL_KEY, normalizedEmail);
+
         const result = await authClient.signUp.email({
-          email: email.trim(),
+          email: normalizedEmail,
           password,
           name: name.trim(),
         });
-        if (result.error) throw result.error;
-        setCode("");
-        startResendCooldown();
-        setStep("verify");
-        setNotice("Your verification code is on its way. Check your inbox and spam folder.");
+
+        if (result.error) {
+          // The first setup attempt may already have created this address
+          // before the browser left the signup screen. Continue the same
+          // Create account → Verify code journey by sending a fresh OTP.
+          if (!isExistingAccountError(result.error)) throw result.error;
+          const resend = await authClient.emailOtp.sendVerificationOtp({
+            email: normalizedEmail,
+            type: "email-verification",
+          });
+          if (resend.error) throw resend.error;
+          showVerification(normalizedEmail, "Your account is already set up. We’ve sent a fresh verification code to continue.");
+        } else {
+          showVerification(normalizedEmail, "Your verification code is on its way. Check your inbox and spam folder.");
+        }
       } else {
         const result = await authClient.signIn.email({ email: email.trim(), password });
         if (result.error) throw result.error;
+        storageRemove(FLOW_KEY);
+        storageRemove(PENDING_EMAIL_KEY);
+        storageRemove(SUCCESS_EMAIL_KEY);
         window.location.reload();
       }
     } catch (cause) {
-      setError(messageFrom(cause, "We couldn't complete that request. Please try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function requestVerification(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const result = await authClient.emailOtp.sendVerificationOtp({
-        email: email.trim(),
-        type: "email-verification",
-      });
-      if (result.error) throw result.error;
-      setCode("");
-      startResendCooldown();
-      setStep("verify");
-      setNotice("A fresh verification code has been sent. Check your inbox and spam folder.");
-    } catch (cause) {
-      setError(messageFrom(cause, "We couldn't send a verification code. Check the email address and try again."));
+      if (mode === "signUp" && storageGet(FLOW_KEY) === "verify") {
+        storageRemove(FLOW_KEY);
+        storageRemove(PENDING_EMAIL_KEY);
+      }
+      setError(messageFrom(cause, "We couldn’t complete that request. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -124,13 +176,18 @@ export default function AuthScreen() {
       });
       if (result.error) throw result.error;
 
-      // Keep verification separate from login, even if Neon has an existing
-      // sign-up session in this browser.
+      // Set this before sign-out so Root never replaces the confirmation step
+      // with the protected admin workspace if verification creates a session.
+      storageSet(FLOW_KEY, "success");
+      storageSet(SUCCESS_EMAIL_KEY, email.trim());
+      storageRemove(PENDING_EMAIL_KEY);
+      setSuccessEmail(email.trim());
       await authClient.signOut().catch(() => undefined);
       setStep("success");
       setCode("");
+      setNotice("");
     } catch (cause) {
-      setError(messageFrom(cause, "That code couldn't be verified. Check it and try again."));
+      setError(messageFrom(cause, "That code couldn’t be verified. Check it and try again."));
     } finally {
       setBusy(false);
     }
@@ -149,9 +206,9 @@ export default function AuthScreen() {
       });
       if (result.error) throw result.error;
       startResendCooldown();
-      setNotice("A fresh verification code has been sent.");
+      setNotice("A fresh verification code has been sent. Use the newest email.");
     } catch (cause) {
-      setError(messageFrom(cause, "We couldn't resend the code. Please try again."));
+      setError(messageFrom(cause, "We couldn’t resend the code. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -173,25 +230,42 @@ export default function AuthScreen() {
   }
 
   function handleCodeKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Backspace" && !code[index] && index > 0) {
-      codeInputs.current[index - 1]?.focus();
-    }
+    if (event.key === "Backspace" && !code[index] && index > 0) codeInputs.current[index - 1]?.focus();
     if (event.key === "ArrowLeft" && index > 0) codeInputs.current[index - 1]?.focus();
     if (event.key === "ArrowRight" && index < 5) codeInputs.current[index + 1]?.focus();
   }
 
-  function returnToSignIn() {
-    setStep("auth");
-    setMode("signIn");
-    setPassword("");
-    setCode("");
+  async function continueToSignIn() {
+    setBusy(true);
     setError("");
-    setNotice("Your email is verified. Sign in to open the HOTS administrator workspace.");
+    try {
+      const result = await authClient.signOut();
+      if (result.error) throw result.error;
+      storageRemove(FLOW_KEY);
+      storageRemove(PENDING_EMAIL_KEY);
+      storageRemove(SUCCESS_EMAIL_KEY);
+      setEmail(successEmail || email);
+      setPassword("");
+      setCode("");
+      setStep("auth");
+      setMode("signIn");
+      setNotice("Your email is verified. Sign in to continue to the HOTS administrator workspace.");
+    } catch (cause) {
+      setError(messageFrom(cause, "Your email is verified, but we couldn’t finish signing out. Please try again."));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const isRequestVerification = step === "requestVerification";
-  const isVerification = step === "verify";
-  const isSuccess = step === "success";
+  function backToAccountDetails() {
+    storageRemove(FLOW_KEY);
+    storageRemove(PENDING_EMAIL_KEY);
+    setStep("auth");
+    setMode("signUp");
+    setCode("");
+    setError("");
+    setNotice("");
+  }
 
   return (
     <main className="auth-shell">
@@ -214,16 +288,12 @@ export default function AuthScreen() {
         <section className="auth-story">
           <span className="auth-story-eyebrow"><Sparkles size={14} /> EXAM OPERATIONS, IN ONE PLACE</span>
           <h1>Every examination.<br /><em>Under control.</em></h1>
-          <p className="auth-story-copy">
-            Prepare question banks, manage candidates and oversee live examinations from one secure workspace.
-          </p>
-
+          <p className="auth-story-copy">Prepare question banks, manage candidates and oversee live examinations from one secure workspace.</p>
           <div className="auth-feature-list">
             <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Structured assessments</b><small>Courses, questions and exam settings in one place.</small></span></div>
             <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Live examination oversight</b><small>Monitor active candidates and invigilation activity.</small></span></div>
             <div><span className="auth-feature-icon"><CheckCircle2 size={16} /></span><span><b>Verified administrator access</b><small>Your workspace is protected before data is shown.</small></span></div>
           </div>
-
           <div className="auth-story-foot"><LockKeyhole size={15} /> A private workspace for authorised examination administrators.</div>
         </section>
 
@@ -234,17 +304,13 @@ export default function AuthScreen() {
           </div>
 
           <div className="auth-intro">
-            <h2 id="auth-title">
-              {isSuccess ? "Email verified." : isVerification ? "Check your inbox." : isRequestVerification ? "Verify your account." : mode === "signIn" ? "Welcome back." : "Create your account."}
-            </h2>
+            <h2 id="auth-title">{isSuccess ? "Email verified." : isVerification ? "Check your inbox." : mode === "signIn" ? "Welcome back." : "Create your account."}</h2>
             <p>
               {isSuccess
-                ? "Your email address is confirmed. Your account is ready for secure sign-in."
+                ? <>Your email address <strong>{successEmail || email}</strong> is confirmed. Your account is ready for secure sign-in.</>
                 : isVerification
                   ? <>We sent a six-digit verification code to <strong>{email}</strong>. Enter it below to finish setting up your account.</>
-                  : isRequestVerification
-                    ? "Enter the email address you registered with. We'll send a fresh verification code."
-                    : mode === "signIn"
+                  : mode === "signIn"
                     ? "Sign in to manage examinations, question banks and live sessions."
                     : "Create the administrator account for your examination workspace."}
             </p>
@@ -254,13 +320,14 @@ export default function AuthScreen() {
             <div className="auth-success-panel" role="status">
               <div className="auth-success-icon"><MailCheck size={25} /></div>
               <b>Your email is confirmed</b>
-              <span>Continue to sign in with the password you just created.</span>
-              <button className="auth-submit" type="button" onClick={returnToSignIn}>
-                Continue to sign in <ArrowRight size={17} />
+              <span>That’s it. Your account is verified. Continue to sign in.</span>
+              {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
+              <button className="auth-submit" type="button" onClick={() => void continueToSignIn()} disabled={busy}>
+                {busy ? "Please wait…" : "Continue to login"} <ArrowRight size={17} />
               </button>
             </div>
           ) : (
-            <form className="auth-form" onSubmit={isVerification ? verify : isRequestVerification ? requestVerification : submit}>
+            <form className="auth-form" onSubmit={isVerification ? verify : submit}>
               {isVerification ? (
                 <>
                   <div className="auth-code-label"><label htmlFor="verification-digit-0">Verification code</label><span>6 digits</span></div>
@@ -279,17 +346,11 @@ export default function AuthScreen() {
                         onChange={(event) => updateCode(index, event.target.value)}
                         onKeyDown={(event) => handleCodeKeyDown(index, event)}
                         onFocus={(event) => event.currentTarget.select()}
-                        required={index === 0}
                       />
                     ))}
                   </div>
-                  <p className="auth-code-hint">The code expires for security. Use the newest email if you requested another one.</p>
+                  <p className="auth-code-hint">Enter the six-digit code from your latest email.</p>
                 </>
-              ) : isRequestVerification ? (
-                <label className="auth-field">
-                  <span>Email address</span>
-                  <input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required maxLength={320} />
-                </label>
               ) : (
                 <>
                   {mode === "signUp" && (
@@ -328,7 +389,7 @@ export default function AuthScreen() {
               {notice && <div className="auth-alert auth-alert-notice" role="status">{notice}</div>}
 
               <button className="auth-submit" type="submit" disabled={busy || (isVerification && code.length !== 6)}>
-                {busy ? "Please wait…" : isVerification ? "Verify email" : isRequestVerification ? "Send verification code" : mode === "signIn" ? "Sign in to admin" : "Create account"}
+                {busy ? "Please wait…" : isVerification ? "Verify email" : mode === "signIn" ? "Sign in to admin" : "Create account"}
                 {!busy && <ArrowRight size={17} />}
               </button>
             </form>
@@ -342,17 +403,14 @@ export default function AuthScreen() {
                   <button type="button" disabled={busy || resendSeconds > 0} onClick={resendCode}>
                     {resendSeconds > 0 ? "Resend in " + Math.floor(resendSeconds / 60) + ":" + String(resendSeconds % 60).padStart(2, "0") : "Resend code"}
                   </button>
-                  <button type="button" className="auth-secondary-link" disabled={busy} onClick={() => { setStep("requestVerification"); setCode(""); setError(""); setNotice(""); }}>Use another email</button>
+                  <button type="button" className="auth-secondary-link" disabled={busy} onClick={backToAccountDetails}>Back to account details</button>
                 </>
-              ) : isRequestVerification ? (
-                <button type="button" onClick={() => { setStep("auth"); setMode("signIn"); setError(""); setNotice(""); }}>Back to sign in</button>
               ) : (
                 <>
-                  <span>{mode === "signIn" ? "Setting up the administrator account?" : "Already have an account?"}</span>
+                  <span>{mode === "signIn" ? "New to HOTS Exam Desk?" : "Already have an account?"}</span>
                   <button type="button" onClick={() => { setMode(mode === "signIn" ? "signUp" : "signIn"); setError(""); setNotice(""); }}>
                     {mode === "signIn" ? "Create account" : "Sign in"}
                   </button>
-                  {mode === "signIn" && <button type="button" className="auth-secondary-link" onClick={() => { setStep("requestVerification"); setError(""); setNotice(""); }}>Verify an existing account</button>}
                 </>
               )}
             </div>
