@@ -15,16 +15,17 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==="POST"){
    const body=parseBody(req),id=crypto.randomUUID();
+   const [defaults]=await sql`SELECT default_questions_per_exam AS questions,default_total_score AS total,default_duration_minutes AS duration,default_max_attempts AS attempts,default_score_mode::text AS "scoreMode",default_randomise_questions AS randomise,default_shuffle_options AS shuffle FROM platform_settings WHERE id=1`;
    const title=stringValue(body.title,"Examination title",180),code=stringValue(body.courseCode??body.course,"Course code",24).toUpperCase();
-   const count=numberValue(body.count??body.questions,"Questions per attempt",1,2147483647);
-   const total=numberValue(body.total??body.totalMarks,"Total score",1,1000);
-   const duration=numberValue(body.duration,"Duration",1,600),maxAttempts=numberValue(body.maxAttempts??body.attempts??1,"Allowed attempts",1,10);
+   const count=numberValue(body.count??body.questions??defaults?.questions??60,"Questions per attempt",1,500);
+   const total=numberValue(body.total??body.totalMarks??defaults?.total??100,"Total score",1,100000);
+   const duration=numberValue(body.duration??defaults?.duration??60,"Duration",1,600),maxAttempts=numberValue(body.maxAttempts??body.attempts??defaults?.attempts??1,"Allowed attempts",1,10);
    const opens=body.opens?new Date(String(body.opens)):null,closes=body.closes?new Date(String(body.closes)):null;
    if((opens&&Number.isNaN(opens.getTime()))||(closes&&Number.isNaN(closes.getTime()))||(opens&&closes&&closes<=opens))throw new ApiError(400,"Closing time must be after opening time.");
    const course=await sql` SELECT id FROM courses WHERE code=${code} AND is_active=true LIMIT 1 `;
    if(!course.length)throw new ApiError(400,"Select an active course.");
-   const scoreMode=body.scoreMode==="direct"?"direct":"normalise";
-   const randomise=body.randomise!==false,shuffle=body.shuffle!==false;
+   const scoreMode=(body.scoreMode??defaults?.scoreMode)==="direct"?"direct":"normalise";
+   const randomise=(body.randomise??defaults?.randomise)!==false,shuffle=(body.shuffle??defaults?.shuffle)!==false;
    await sql.transaction([
     sql`
      INSERT INTO exams(id,course_id,title,status,opens_at,closes_at,duration_seconds,questions_per_attempt,total_score,score_mode,max_attempts,randomise_questions,shuffle_options,created_by)
