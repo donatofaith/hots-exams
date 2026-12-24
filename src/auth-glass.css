@@ -81,3 +81,30 @@
  .auth-code-grid input{height:52px;font-size:19px;border-radius:11px;}
 }
 @media(prefers-reduced-motion:reduce){.auth-submit,.auth-field>input,.auth-password-field input{transition:none;}}
+
+
+/* Final alignment and a balanced blue, teal and citrus treatment */
+.auth-shell{
+  background:
+    radial-gradient(ellipse at 14% 18%,rgba(143,196,232,.36),transparent 38%),
+    radial-gradient(ellipse at 88% 78%,rgba(85,169,155,.22),transparent 40%),
+    radial-gradient(ellipse at 58% 44%,rgba(255,255,255,.94),transparent 72%),
+    linear-gradient(145deg,#f3f7fa 0%,#eef5f2 52%,#f8f8ee 100%);
+}
+.auth-product-name{color:#355b78}
+.auth-intro h2{font-size:clamp(25px,5vw,30px);text-align:center}
+.auth-form{justify-items:stretch;max-width:100%;margin-inline:auto}
+.auth-field{justify-items:center;text-align:center;font-size:13px}
+.auth-field>span{text-align:center;width:100%}
+.auth-field>input,.auth-password-field input{height:54px;font-size:15px}
+.auth-code-label{font-size:13px}
+.auth-code-grid input{height:59px;font-size:23px}
+.auth-submit{min-height:54px;font-size:14px;background:linear-gradient(130deg,#a8d2ed,#7eb9d8 58%,#78b9aa);border-color:#86bfd3;color:#173b4b;box-shadow:0 10px 24px rgba(86,151,174,.22)}
+.auth-submit:hover:not(:disabled){box-shadow:0 14px 29px rgba(86,151,174,.28)}
+.auth-switch,.auth-switch button{font-size:13px}
+.auth-field-hint,.auth-intro p,.auth-code-hint{font-size:12px}
+.auth-alert{font-size:13px}
+@media(max-width:520px){
+ .auth-card,.auth-card.glass-surface{padding:30px 22px}
+ .auth-field>input,.auth-password-field input{height:52px;font-size:14px}
+}
