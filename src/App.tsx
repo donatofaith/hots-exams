@@ -143,36 +143,52 @@ function App() {
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3200);};
   const go=(next:Page)=>{setPage(next);setSearch("");setMobileOpen(false);};
 
-  function saveCourse(event:FormEvent<HTMLFormElement>){
+  async function saveCourse(event:FormEvent<HTMLFormElement>){
     event.preventDefault();const data=new FormData(event.currentTarget);
     const code=String(data.get("code")||"").trim().toUpperCase();
     if(!code || courses.some(c=>c.code===code)){notify("Enter a unique course code.");return;}
-    setCourses(current=>[...current,{id:"c"+Date.now(),code,name:String(data.get("name")||"").trim(),department:String(data.get("department")||"General"),questions:0,students:0}]);
-    setModal(null);notify("Course added to this preview.");
+    try{
+      const result=await adminRequest<{data:Course}>("/api/admin/courses",{method:"POST",body:JSON.stringify({code,name:String(data.get("name")||"").trim(),department:String(data.get("department")||"General")})});
+      setCourses(current=>[...current,result.data]);setModal(null);notify("Course saved.");
+    }catch(error){notify(error instanceof Error?error.message:"Course could not be saved.");}
   }
-  function saveQuestion(event:FormEvent<HTMLFormElement>){
+  async function saveQuestion(event:FormEvent<HTMLFormElement>){
     event.preventDefault();const d=new FormData(event.currentTarget);
-    const type=String(d.get("type"));const marks=Number(d.get("marks"));const prompt=String(d.get("prompt")||"").trim();
+    const type=String(d.get("type")),marks=Number(d.get("marks")),prompt=String(d.get("prompt")||"").trim(),courseCode=String(d.get("course"));
     if(!prompt || !Number.isFinite(marks) || marks<=0){notify("Enter the question and valid marks.");return;}
-    const course=String(d.get("course"));const item:Question={id:"QST-"+Date.now().toString().slice(-6),course,topic:String(d.get("topic")||"General"),prompt,type,marks,difficulty:String(d.get("difficulty")||"Medium")};
-    setQuestions(current=>[item,...current]);setCourses(current=>current.map(c=>c.code===course?{...c,questions:c.questions+1}:c));
-    setModal(null);notify("Question added to the preview bank.");
+    const options=["A","B","C","D"].map(key=>({key,text:String(d.get("option"+key)||"").trim()})).filter(o=>o.text);
+    const payload:any={courseCode,topic:String(d.get("topic")||"General"),prompt,type,marks,difficulty:String(d.get("difficulty")||"Medium"),options};
+    if(type==="Essay")payload.markingNotes=String(d.get("markingNotes")||"");
+    else payload.answer=String(d.get("answer")||"").trim();
+    try{
+      await adminRequest("/api/admin/questions",{method:"POST",body:JSON.stringify(payload)});
+      const refreshed=await adminRequest<{data:any[]}>("/api/admin/questions");
+      setQuestions(refreshed.data.map(q=>({id:q.id,course:q.courseCode,topic:q.topic,prompt:q.prompt,type:({single_choice:"Multiple choice",multiple_select:"Multiple select",true_false:"True / false",short_answer:"Short answer",essay:"Essay"} as Record<string,string>)[q.questionType]||q.questionType,marks:Number(q.marks),difficulty:String(q.difficulty||"medium").replace(/^./,v=>v.toUpperCase())})));
+      setCourses(current=>current.map(c=>c.code===courseCode?{...c,questions:c.questions+1}:c));
+      setModal(null);notify("Question saved to the question bank.");
+    }catch(error){notify(error instanceof Error?error.message:"Question could not be saved.");}
   }
-  function saveExam(event:FormEvent<HTMLFormElement>){
+  async function saveExam(event:FormEvent<HTMLFormElement>){
     event.preventDefault();const d=new FormData(event.currentTarget);
-    const count=Number(d.get("count"));const total=Number(d.get("total"));const duration=Number(d.get("duration"));
-    const opens=String(d.get("opens"));const closes=String(d.get("closes"));
+    const count=Number(d.get("count")),total=Number(d.get("total")),duration=Number(d.get("duration"));
+    const opens=String(d.get("opens")),closes=String(d.get("closes"));
     if(!count||count<1||count>500||!total||total<=0||!duration||duration<1||new Date(closes)<=new Date(opens)){notify("Check questions, total marks, duration and examination dates.");return;}
-    if(scoreMode==="direct" && total!==100){/* direct scoring can use other totals too; validation of question sum occurs at publication */ }
-    setExams(current=>[{id:"EX-"+Date.now().toString().slice(-5),title:String(d.get("title")),course:String(d.get("course")),opens,closes,duration,count,total,scoreMode,status:"Draft"},...current]);
-    setModal(null);notify("Examination draft created in this preview.");
+    try{
+      const result=await adminRequest<{data:any}>("/api/admin/exams",{method:"POST",body:JSON.stringify({title:String(d.get("title")),courseCode:String(d.get("course")),count,total,duration,opens,closes,scoreMode,maxAttempts:Number(d.get("attempts")||1),randomise,shuffle})});
+      const e=result.data;setExams(current=>[{id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration),count:Number(e.count),total:Number(e.total),scoreMode:e.scoreMode,status:String(e.status).replace(/^./,v=>v.toUpperCase())},...current]);
+      setModal(null);notify("Examination draft saved.");
+    }catch(error){notify(error instanceof Error?error.message:"Examination could not be saved.");}
   }
-  function saveStudent(event:FormEvent<HTMLFormElement>){
+  async function saveStudent(event:FormEvent<HTMLFormElement>){
     event.preventDefault();const d=new FormData(event.currentTarget);
-    const id=String(d.get("id")).trim();const email=String(d.get("email")).trim();
-    if(students.some(s=>s.id===id || s.email===email)){notify("That student ID or email already exists.");return;}
-    setStudents(current=>[{name:String(d.get("name")),id,email,courses:0,status:"Pending"},...current]);
-    setModal(null);notify("Student record added to this preview; no login was created.");
+    const studentNumber=String(d.get("id")).trim(),email=String(d.get("email")).trim();
+    if(students.some(s=>s.id===studentNumber || s.email===email)){notify("That student ID or email already exists.");return;}
+    try{
+      await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({name:String(d.get("name")),studentNumber,email})});
+      const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
+      setStudents(refreshed.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
+      setModal(null);notify("Student record saved. Login access is a separate provisioning step.");
+    }catch(error){notify(error instanceof Error?error.message:"Student record could not be saved.");}
   }
   async function importQuestions(event:ChangeEvent<HTMLInputElement>){
     const file=event.target.files?.[0];if(!file)return;
