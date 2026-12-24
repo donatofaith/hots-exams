@@ -91,7 +91,7 @@ function App() {
   },[]);
   const [search,setSearch]=useState("");
   const [courseFilter,setCourseFilter]=useState("All courses");
-  const [modal,setModal]=useState<"course"|"question"|"exam"|"student"|"candidate"|null>(null);
+  const [modal,setModal]=useState<"course"|"question"|"exam"|"candidate"|null>(null);
   const [candidateFocus,setCandidateFocus]=useState<Candidate|null>(null);
   const [questionType,setQuestionType]=useState("Multiple choice");
   const [examQuestions,setExamQuestions]=useState("60");
@@ -102,7 +102,6 @@ function App() {
   const [toast,setToast]=useState("");
   const [mobileOpen,setMobileOpen]=useState(false);
   const questionFile=useRef<HTMLInputElement>(null);
-  const studentFile=useRef<HTMLInputElement>(null);
   const activeLabel=navigation.flatMap(group=>group.items).find(item=>item.id===page)?.label??"Overview";
   const totalQuestions=useMemo(()=>courses.reduce((n,c)=>n+c.questions,0),[courses]);
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3200);};
@@ -156,23 +155,12 @@ function App() {
     event.preventDefault();const d=new FormData(event.currentTarget);
     const count=Number(d.get("count")),total=Number(d.get("total")),duration=Number(d.get("duration"));
     const opens=String(d.get("opens")),closes=String(d.get("closes"));
-    if(!count||count<1||count>500||!total||total<=0||!duration||duration<1||new Date(closes)<=new Date(opens)){notify("Check questions, total marks, duration and examination dates.");return;}
+    if(!count||count<1||count>60||!total||total<=0||!duration||duration<1||new Date(closes)<=new Date(opens)){notify("Check questions, total marks, duration and examination dates.");return;}
     try{
       const result=await adminRequest<{data:any}>("/api/admin/exams",{method:"POST",body:JSON.stringify({title:String(d.get("title")),courseCode:String(d.get("course")),count,total,duration,opens,closes,scoreMode,maxAttempts:Number(d.get("attempts")||1),randomise,shuffle})});
       const e=result.data;setExams(current=>[{id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration),count:Number(e.count),total:Number(e.total),scoreMode:e.scoreMode,status:String(e.status).replace(/^./,v=>v.toUpperCase())},...current]);
       setModal(null);notify("Examination draft saved.");
     }catch(error){notify(error instanceof Error?error.message:"Examination could not be saved.");}
-  }
-  async function saveStudent(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();const d=new FormData(event.currentTarget);
-    const studentNumber=String(d.get("id")).trim(),email=String(d.get("email")).trim();
-    if(students.some(s=>s.id===studentNumber || s.email===email)){notify("That student ID or email already exists.");return;}
-    try{
-      await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({name:String(d.get("name")),studentNumber,email})});
-      const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
-      setStudents(refreshed.data.map(p=>({recordId:p.id,name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
-      setModal(null);notify("Student record saved. Login access is a separate provisioning step.");
-    }catch(error){notify(error instanceof Error?error.message:"Student record could not be saved.");}
   }
   async function importQuestions(event:ChangeEvent<HTMLInputElement>){
     const file=event.target.files?.[0];if(!file)return;
@@ -198,21 +186,6 @@ function App() {
     }catch(error){notify(error instanceof Error?error.message:"Question import failed.");}
     event.target.value="";
   }
-  async function importStudents(event:ChangeEvent<HTMLInputElement>){
-    const file=event.target.files?.[0];if(!file)return;
-    const rows=parseCsv(await file.text());if(rows.length<2){notify("No student rows found.");event.target.value="";return;}
-    const headers=rows[0].map(v=>v.trim().toLowerCase());const nameAt=headers.indexOf("name"),idAt=headers.indexOf("student_id"),emailAt=headers.indexOf("email");
-    if(nameAt<0||idAt<0||emailAt<0){notify("Student CSV requires name, student_id and email.");event.target.value="";return;}
-    const additions=rows.slice(1).filter(r=>r[nameAt]?.trim()&&r[idAt]?.trim()&&r[emailAt]?.trim()).map(r=>({name:r[nameAt].trim(),studentNumber:r[idAt].trim(),email:r[emailAt].trim()}));
-    try{
-      if(additions.length)await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({students:additions})});
-      const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
-      setStudents(refreshed.data.map(p=>({recordId:p.id,name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
-      notify(additions.length+" student record(s) saved.");
-    }catch(error){notify(error instanceof Error?error.message:"Student import failed.");}
-    event.target.value="";
-  }
-
   const headings:Record<Page,{eyebrow:string;title:string;description:string}> = {
     overview:{eyebrow:"ADMINISTRATION",title:"Examination overview",description:"A clear view of your courses, assessments and examination activity."},
     courses:{eyebrow:"ACADEMIC SETUP",title:"Courses",description:"Organise courses that feed your question banks and examinations."},
@@ -300,16 +273,7 @@ function App() {
   }
   function Students(){
     const visible=students.filter(s=>(s.name+" "+s.id+" "+s.email).toLowerCase().includes(search.toLowerCase()));
-    async function changeStudentStatus(student:Student){
-      const next=student.status==="Active"?"suspended":"active";
-      if(!student.recordId){notify("Student record ID is missing. Refresh the page.");return;}
-      try{
-        await adminRequest("/api/admin/students",{method:"PATCH",body:JSON.stringify({id:student.recordId,status:next})});
-        setStudents(current=>current.map(s=>s.recordId===student.recordId?{...s,status:next==="active"?"Active":"Suspended"}:s));
-        notify(next==="active"?"Student record activated.":"Student record suspended.");
-      }catch(error){notify(error instanceof Error?error.message:"Student status could not be changed.");}
-    }
-    return <><Header action={()=>setModal("student")} actionLabel="Add student"/><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, student ID or email"/></div><span className="toolbar-count">{visible.length} records</span><button className="btn btn-secondary" onClick={()=>downloadCsv("hots-student-template.csv","name,student_id,email\nAda Nwosu,HOTS/26/0201,ada@example.com\n")}><Download size={14}/> CSV template</button><button className="btn btn-secondary" onClick={()=>studentFile.current?.click()}><ArrowUpFromLine size={14}/> Import CSV</button><input ref={studentFile} className="hidden" type="file" accept=".csv,text/csv" onChange={importStudents}/></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Student records</h2><p>Students use individual accounts to access assigned examinations only.</p></div></div><div className="table-wrap"><table><thead><tr><th>Student</th><th>Student ID</th><th>Email</th><th>Enrolled courses</th><th>Account status</th><th/></tr></thead><tbody>{visible.map(s=><tr key={s.id}><td><b>{s.name}</b></td><td>{s.id}</td><td>{s.email}</td><td>{s.courses}</td><td><Pill tone={s.status==="Active"?"success":"warning"}>{s.status}</Pill></td><td><button className="btn btn-quiet small" disabled={!s.recordId||s.status==="Suspended"} onClick={()=>changeStudentStatus(s)}>{s.status==="Active"?"Suspend":"Activate"}</button></td></tr>)}</tbody></table></div></section><div className="helper"><LockKeyhole size={15}/> The admin dashboard is the only management dashboard. Student sign-in will open an assigned exam or exam-access screen, not another dashboard.</div></>;
+    return <><Header/><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search student name, ID or email"/></div><span className="toolbar-count">{visible.length} registered</span></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Registered students</h2><p>Verified student accounts linked to HOTS Exam Desk.</p></div></div><div className="table-wrap"><table><thead><tr><th>Student</th><th>Student ID</th><th>Email address</th><th>Enrolled courses</th><th>Account status</th></tr></thead><tbody>{visible.map(s=><tr key={s.recordId||s.id}><td><b>{s.name}</b></td><td>{s.id||"—"}</td><td>{s.email}</td><td>{s.courses}</td><td><Pill tone={s.status==="Active"?"success":"warning"}>{s.status}</Pill></td></tr>)}</tbody></table></div>{visible.length===0&&<div className="empty"><Users size={24}/><b>{search?"No matching students":"No registered students yet"}</b><span>{search?"Try another name, student ID or email.":"Students will appear here after they create an account and verify their email address."}</span></div>}</section></>;
   }
   function Results(){
     const summary=results?.summary??{},rows=results?.rows??[],queue=results?.markingQueue??[];
@@ -324,7 +288,9 @@ function App() {
       try{await adminRequest("/api/admin/results",{method:"PATCH",body:JSON.stringify({action,attemptId})});await refreshResults();notify(action==="approve"?"Result approved.":"Result released.");}
       catch(error){notify(error instanceof Error?error.message:"Result update failed.");}
     }
-    return <><Header/><div className="stats-grid">
+    const exportRows=[["Candidate","Student ID","Examination","Course","Raw score","Final score","Percentage","Status"],...rows.map((r:any)=>[r.candidate,r.studentId,r.examination,r.courseCode,r.rawScore??"",r.finalScore??"",r.percentage==null?"":Number(r.percentage).toFixed(1),r.status])];
+    const exportResults=()=>downloadCsv("hots-exam-results.csv",exportRows.map(row=>row.map(value=>JSON.stringify(String(value??""))).join(",")).join("\n"));
+    return <><Header/><div className="results-actions"><button className="btn btn-secondary" onClick={()=>window.print()}><FileText size={14}/>Print results</button><button className="btn btn-secondary" onClick={exportResults}><Download size={14}/>Export for Excel (CSV)</button></div><div className="stats-grid">
       <Stat label="Awaiting theory marking" value={String(summary.awaitingMarking??0)} note="Submitted attempts requiring marking" icon={FileText} tone="amber"/>
       <Stat label="Ready for review" value={String(summary.readyForReview??0)} note="Marked attempts" icon={ClipboardCheck}/>
       <Stat label="Released results" value={String(summary.releasedResults??0)} note="Published to candidates" icon={CheckCircle2} tone="green"/>
@@ -357,7 +323,6 @@ function App() {
       {modal==="course"&&<form onSubmit={saveCourse}><div className="form-grid"><label>Course code<input name="code" placeholder="e.g. CSC 201" required/></label><label>Course name<input name="name" placeholder="Course title" required/></label><label className="wide">Department<select name="department"><option>Computing</option><option>Sciences</option><option>General Studies</option><option>Engineering</option><option>Business</option><option>Other</option></select></label></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Create course</button></div></form>}
       {modal==="question"&&<form onSubmit={saveQuestion}><div className="form-grid"><label>Course<select name="course" required>{courses.map(c=><option key={c.id}>{c.code}</option>)}</select></label><label>Topic<input name="topic" placeholder="e.g. Computer architecture" required/></label><label className="wide">Question type<select name="type" value={questionType} onChange={e=>setQuestionType(e.target.value)}><option>Multiple choice</option><option>Multiple select</option><option>True / false</option><option>Short answer</option><option>Essay</option></select></label><label className="wide">Question text<textarea name="prompt" rows={3} required placeholder="Enter the full question..."/></label>{(questionType==="Multiple choice"||questionType==="Multiple select")&&<><label>Option A<input name="optionA" required/></label><label>Option B<input name="optionB" required/></label><label>Option C<input name="optionC"/></label><label>Option D<input name="optionD"/></label><label className="wide">Correct answer key<input name="answer" placeholder={questionType==="Multiple select"?"e.g. A,C":"e.g. B"} required/><small>Answer keys are saved separately and must never be sent to student browsers.</small></label></>}{questionType==="True / false"&&<label className="wide">Correct answer<select name="answer"><option>True</option><option>False</option></select></label>}{questionType==="Short answer"&&<label className="wide">Accepted answer(s)<input name="answer" required/></label>}{questionType==="Essay"&&<div className="field-note wide"><FileText size={15}/> Essay responses will be held for manual marking.</div>}<label>Marks<input name="marks" type="number" min="0.25" step="0.25" defaultValue="2" required/></label><label>Difficulty<select name="difficulty"><option>Easy</option><option selected>Medium</option><option>Hard</option></select></label></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Save question</button></div></form>}
       {modal==="exam"&&<form onSubmit={saveExam}><div className="form-grid"><label className="wide">Examination title<input name="title" placeholder="e.g. First semester CBT examination" required/></label><label className="wide">Course<select name="course">{courses.map(c=><option key={c.id}>{c.code}</option>)}</select></label><label>Questions per attempt<input name="count" type="number" min="1" max="500" value={examQuestions} onChange={e=>setExamQuestions(e.target.value)} required/><small>Default: 60 · Editable</small></label><label>Total score / maximum mark<input name="total" type="number" min="1" max="1000" value={examMarks} onChange={e=>setExamMarks(e.target.value)} required/><small>Default: 100 · Editable</small></label><label>Duration (minutes)<input name="duration" type="number" min="1" max="600" defaultValue="60" required/></label><label>Allowed attempts<select name="attempts"><option>1</option><option>2</option><option>3</option></select></label><label>Opening date and time<input name="opens" type="datetime-local" required/></label><label>Closing date and time<input name="closes" type="datetime-local" required/></label><label className="wide">Score calculation<select value={scoreMode} onChange={e=>setScoreMode(e.target.value)}><option value="normalise">Normalise raw marks to configured total</option><option value="direct">Use question marks directly</option></select><small>{scoreMode==="normalise"?"Example: raw score 45/60 becomes 75/100.":"Question marks must add up to the configured total before publication."}</small></label><div className="toggle-row wide"><div><b>Randomise question order</b><small>Present a different order per attempt.</small></div><button type="button" className={"toggle "+(randomise?"on":"")} onClick={()=>setRandomise(v=>!v)} aria-pressed={randomise}><i/></button></div><div className="toggle-row wide"><div><b>Shuffle answer options</b><small>Reduce predictable answer patterns.</small></div><button type="button" className={"toggle "+(shuffle?"on":"")} onClick={()=>setShuffle(v=>!v)} aria-pressed={shuffle}><i/></button></div></div><div className="exam-summary"><span><CheckCircle2 size={14}/> Configurable for this examination</span><b>{examQuestions||0} questions · {examMarks||0} total marks</b></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Save draft</button></div></form>}
-      {modal==="student"&&<form onSubmit={saveStudent}><div className="form-grid"><label>Full name<input name="name" required placeholder="Student's full name"/></label><label>Student ID<input name="id" required placeholder="HOTS/26/0201"/></label><label className="wide">Email address<input name="email" type="email" required placeholder="student@example.com"/></label><div className="field-note wide"><LockKeyhole size={15}/> A student record is not a login account. Account creation will be handled through the authenticated admin workflow.</div></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Add student</button></div></form>}
       {modal==="candidate"&&candidateFocus&&<div className="candidate-details"><div className="candidate-heading"><span>{candidateFocus.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</span><div><b>{candidateFocus.name}</b><small>{candidateFocus.reg}</small></div><Pill tone={candidateFocus.status==="Reconnecting"?"warning":"info"}>{candidateFocus.status}</Pill></div><div className="candidate-stats"><div><small>Progress</small><b>{candidateFocus.progress}%</b></div><div><small>Questions answered</small><b>{candidateFocus.answered}/{candidateFocus.total}</b></div><div><small>Time elapsed</small><b>{candidateFocus.elapsed}</b></div><div><small>Last autosave</small><b>{candidateFocus.saved}</b></div><div><small>Connection</small><b><Connection value={candidateFocus.connection}/></b></div><div><small>Flagged events</small><b>{candidateFocus.events}</b></div></div><div className="field-note"><AlertTriangle size={15}/> A production invigilator action must be authorised, written to an audit log and validated on the server.</div><div className="modal-actions"><button className="btn btn-secondary" onClick={()=>setModal(null)}>Close</button><button className="btn btn-primary" onClick={()=>{setModal(null);notify("Event review will use real attempt records after backend integration.");}}>Review events</button></div></div>}
     </section></div>}
     {toast&&<div className="toast"><CheckCircle2 size={15}/>{toast}</div>}
