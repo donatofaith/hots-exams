@@ -1,0 +1,278 @@
+import { useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import {
+  Activity, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen,
+  CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3,
+  FileQuestion, Filter, Flag, GraduationCap, LayoutDashboard, LockKeyhole,
+  Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Signal,
+  Users, Wifi, WifiOff, X, BarChart3, ClipboardCheck, MonitorCheck,
+  FileText, RefreshCw, Target, UserRound, CalendarClock, Download
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+type Page = "overview" | "courses" | "questions" | "exams" | "monitoring" | "students" | "results" | "settings";
+type Course = { id: string; code: string; name: string; department: string; questions: number; students: number };
+type Question = { id: string; course: string; topic: string; prompt: string; type: string; marks: number; difficulty: string };
+type Exam = { id: string; title: string; course: string; opens: string; closes: string; duration: number; count: number; total: number; scoreMode: string; status: string };
+type Candidate = { id: string; name: string; reg: string; answered: number; total: number; progress: number; elapsed: string; connection: string; saved: string; events: number; status: string };
+
+const courseSeed: Course[] = [
+  { id:"c1",code:"CSC 201",name:"Computer Fundamentals",department:"Computing",questions:214,students:126 },
+  { id:"c2",code:"MTH 202",name:"General Mathematics II",department:"Sciences",questions:186,students:118 },
+  { id:"c3",code:"PHY 203",name:"General Physics",department:"Sciences",questions:172,students:104 },
+  { id:"c4",code:"ENG 201",name:"Use of English",department:"General Studies",questions:163,students:132 },
+  { id:"c5",code:"BIO 202",name:"General Biology",department:"Life Sciences",questions:194,students:96 },
+  { id:"c6",code:"CHM 204",name:"General Chemistry",department:"Sciences",questions:171,students:82 },
+  { id:"c7",code:"STA 201",name:"Introduction to Statistics",department:"Sciences",questions:148,students:76 }
+];
+const questionSeed: Question[] = [
+  {id:"QST-1048",course:"CSC 201",topic:"Computer architecture",prompt:"Which component executes instructions and performs arithmetic operations?",type:"Multiple choice",marks:2,difficulty:"Medium"},
+  {id:"QST-1047",course:"MTH 202",topic:"Differentiation",prompt:"Differentiate the function f(x) = 3x² + 5x − 7.",type:"Short answer",marks:3,difficulty:"Medium"},
+  {id:"QST-1046",course:"PHY 203",topic:"Mechanics",prompt:"The acceleration due to gravity is constant at every point on Earth.",type:"True / false",marks:1,difficulty:"Easy"},
+  {id:"QST-1045",course:"ENG 201",topic:"Grammar",prompt:"Choose the sentence with the correct subject–verb agreement.",type:"Multiple choice",marks:2,difficulty:"Easy"},
+  {id:"QST-1044",course:"BIO 202",topic:"Cell biology",prompt:"Explain the role of mitochondria in a eukaryotic cell.",type:"Essay",marks:5,difficulty:"Hard"}
+];
+const examSeed: Exam[] = [
+  {id:"EX-027",title:"Computer Fundamentals — End of Module",course:"CSC 201",opens:"2027-01-08T09:00",closes:"2027-01-08T10:30",duration:60,count:60,total:100,scoreMode:"normalise",status:"Scheduled"},
+  {id:"EX-026",title:"General Mathematics — Mock CBT",course:"MTH 202",opens:"2027-01-06T11:00",closes:"2027-01-06T13:00",duration:75,count:60,total:100,scoreMode:"normalise",status:"Draft"},
+  {id:"EX-025",title:"Use of English — Practice",course:"ENG 201",opens:"2026-12-20T10:00",closes:"2026-12-20T11:30",duration:60,count:60,total:100,scoreMode:"normalise",status:"Completed"}
+];
+const candidateSeed: Candidate[] = [
+  {id:"1",name:"Amara Okafor",reg:"HOTS/26/0018",answered:47,total:60,progress:78,elapsed:"00:46:12",connection:"Strong",saved:"Just now",events:0,status:"In progress"},
+  {id:"2",name:"David Ibrahim",reg:"HOTS/26/0042",answered:37,total:60,progress:62,elapsed:"00:37:08",connection:"Strong",saved:"12 sec ago",events:0,status:"In progress"},
+  {id:"3",name:"Maryam Bello",reg:"HOTS/26/0071",answered:55,total:60,progress:91,elapsed:"00:54:33",connection:"Weak",saved:"2 min ago",events:1,status:"In progress"},
+  {id:"4",name:"Tunde Adebayo",reg:"HOTS/26/0103",answered:26,total:60,progress:43,elapsed:"00:25:19",connection:"Offline",saved:"3 min ago",events:1,status:"Reconnecting"},
+  {id:"5",name:"Zainab Yusuf",reg:"HOTS/26/0119",answered:60,total:60,progress:100,elapsed:"00:58:04",connection:"Strong",saved:"1 min ago",events:0,status:"Submitted"}
+];
+const studentSeed = [
+  {name:"Amara Okafor",id:"HOTS/26/0018",email:"amara.okafor@example.com",courses:4,status:"Active"},
+  {name:"David Ibrahim",id:"HOTS/26/0042",email:"david.ibrahim@example.com",courses:3,status:"Active"},
+  {name:"Maryam Bello",id:"HOTS/26/0071",email:"maryam.bello@example.com",courses:5,status:"Active"},
+  {name:"Tunde Adebayo",id:"HOTS/26/0103",email:"tunde.adebayo@example.com",courses:2,status:"Pending"},
+  {name:"Zainab Yusuf",id:"HOTS/26/0119",email:"zainab.yusuf@example.com",courses:4,status:"Active"}
+];
+const navigation: {title:string;items:{id:Page;label:string;icon:LucideIcon;badge?:string}[]}[] = [
+  {title:"EXAMINATION MANAGEMENT",items:[{id:"overview",label:"Overview",icon:LayoutDashboard},{id:"courses",label:"Courses",icon:BookOpen},{id:"questions",label:"Question bank",icon:FileQuestion},{id:"exams",label:"Examinations",icon:ClipboardCheck}]},
+  {title:"EXAMINATION OPERATIONS",items:[{id:"monitoring",label:"Live monitoring",icon:MonitorCheck,badge:"3"},{id:"students",label:"Students",icon:Users},{id:"results",label:"Results & marking",icon:BarChart3}]},
+  {title:"WORKSPACE",items:[{id:"settings",label:"Settings",icon:Settings2}]}
+];
+
+function formatDate(date:string) {
+  const value = new Date(date);
+  if (Number.isNaN(value.getTime())) return date || "Not set";
+  return new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(value);
+}
+function downloadCsv(name:string, content:string) {
+  const url = URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+}
+function parseCsv(text:string):string[][] {
+  const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
+  const input=text.replace(/^\uFEFF/,"");
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(ch === '"' && quoted && input[i+1] === '"'){cell+='"';i++;}
+    else if(ch === '"'){quoted=!quoted;}
+    else if(ch === "," && !quoted){row.push(cell);cell="";}
+    else if((ch === "\n" || ch === "\r") && !quoted){if(ch === "\r" && input[i+1] === "\n")i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}
+    else cell+=ch;
+  }
+  row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
+}
+function Pill({children,tone="neutral"}:{children:React.ReactNode;tone?:string}) {
+  return <span className={"pill pill-"+tone}><i/>{children}</span>;
+}
+function Progress({value}:{value:number}) {
+  return <div className="progress"><span style={{width:Math.max(0,Math.min(100,value))+"%"}}/></div>;
+}
+function App() {
+  const [page,setPage]=useState<Page>("overview");
+  const [courses,setCourses]=useState(courseSeed);
+  const [questions,setQuestions]=useState(questionSeed);
+  const [exams,setExams]=useState(examSeed);
+  const [candidates]=useState(candidateSeed);
+  const [students,setStudents]=useState(studentSeed);
+  const [search,setSearch]=useState("");
+  const [courseFilter,setCourseFilter]=useState("All courses");
+  const [modal,setModal]=useState<"course"|"question"|"exam"|"student"|"candidate"|null>(null);
+  const [candidateFocus,setCandidateFocus]=useState<Candidate|null>(null);
+  const [questionType,setQuestionType]=useState("Multiple choice");
+  const [examQuestions,setExamQuestions]=useState("60");
+  const [examMarks,setExamMarks]=useState("100");
+  const [scoreMode,setScoreMode]=useState("normalise");
+  const [randomise,setRandomise]=useState(true);
+  const [shuffle,setShuffle]=useState(true);
+  const [toast,setToast]=useState("");
+  const [mobileOpen,setMobileOpen]=useState(false);
+  const questionFile=useRef<HTMLInputElement>(null);
+  const studentFile=useRef<HTMLInputElement>(null);
+  const activeLabel=navigation.flatMap(group=>group.items).find(item=>item.id===page)?.label??"Overview";
+  const totalQuestions=useMemo(()=>courses.reduce((n,c)=>n+c.questions,0),[courses]);
+  const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3200);};
+  const go=(next:Page)=>{setPage(next);setSearch("");setMobileOpen(false);};
+
+  function saveCourse(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const data=new FormData(event.currentTarget);
+    const code=String(data.get("code")||"").trim().toUpperCase();
+    if(!code || courses.some(c=>c.code===code)){notify("Enter a unique course code.");return;}
+    setCourses(current=>[...current,{id:"c"+Date.now(),code,name:String(data.get("name")||"").trim(),department:String(data.get("department")||"General"),questions:0,students:0}]);
+    setModal(null);notify("Course added to this preview.");
+  }
+  function saveQuestion(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const type=String(d.get("type"));const marks=Number(d.get("marks"));const prompt=String(d.get("prompt")||"").trim();
+    if(!prompt || !Number.isFinite(marks) || marks<=0){notify("Enter the question and valid marks.");return;}
+    const course=String(d.get("course"));const item:Question={id:"QST-"+Date.now().toString().slice(-6),course,topic:String(d.get("topic")||"General"),prompt,type,marks,difficulty:String(d.get("difficulty")||"Medium")};
+    setQuestions(current=>[item,...current]);setCourses(current=>current.map(c=>c.code===course?{...c,questions:c.questions+1}:c));
+    setModal(null);notify("Question added to the preview bank.");
+  }
+  function saveExam(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const count=Number(d.get("count"));const total=Number(d.get("total"));const duration=Number(d.get("duration"));
+    const opens=String(d.get("opens"));const closes=String(d.get("closes"));
+    if(!count||count<1||count>500||!total||total<=0||!duration||duration<1||new Date(closes)<=new Date(opens)){notify("Check questions, total marks, duration and examination dates.");return;}
+    if(scoreMode==="direct" && total!==100){/* direct scoring can use other totals too; validation of question sum occurs at publication */ }
+    setExams(current=>[{id:"EX-"+Date.now().toString().slice(-5),title:String(d.get("title")),course:String(d.get("course")),opens,closes,duration,count,total,scoreMode,status:"Draft"},...current]);
+    setModal(null);notify("Examination draft created in this preview.");
+  }
+  function saveStudent(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const id=String(d.get("id")).trim();const email=String(d.get("email")).trim();
+    if(students.some(s=>s.id===id || s.email===email)){notify("That student ID or email already exists.");return;}
+    setStudents(current=>[{name:String(d.get("name")),id,email,courses:0,status:"Pending"},...current]);
+    setModal(null);notify("Student record added to this preview; no login was created.");
+  }
+  async function importQuestions(event:ChangeEvent<HTMLInputElement>){
+    const file=event.target.files?.[0];if(!file)return;
+    const rows=parseCsv(await file.text());if(rows.length<2){notify("No question rows found.");event.target.value="";return;}
+    const headers=rows[0].map(v=>v.trim().toLowerCase());const at=(key:string)=>headers.indexOf(key);
+    const required=["course_code","topic","question","type","correct_answer","marks"];
+    const missing=required.filter(k=>at(k)<0);
+    if(missing.length){notify("Missing columns: "+missing.join(", "));event.target.value="";return;}
+    const additions:Question[]=[];const errors:string[]=[];
+    rows.slice(1).forEach((row,index)=>{
+      const get=(key:string)=>String(row[at(key)]??"").trim();
+      const course=get("course_code").toUpperCase();const marks=Number(get("marks"));const type=get("type").toLowerCase();
+      if(!courses.some(c=>c.code.toUpperCase()===course)||!get("question")||!get("correct_answer")||!Number.isFinite(marks)||marks<=0){errors.push(String(index+2));return;}
+      const label=type==="true_false"?"True / false":type==="essay"?"Essay":type==="short_answer"?"Short answer":type==="multiple_select"?"Multiple select":"Multiple choice";
+      additions.push({id:"QST-"+(Date.now()+index).toString().slice(-7),course,topic:get("topic")||"General",prompt:get("question"),type:label,marks,difficulty:get("difficulty")||"Medium"});
+    });
+    setQuestions(current=>[...additions,...current]);
+    setCourses(current=>current.map(c=>({...c,questions:c.questions+additions.filter(q=>q.course===c.code).length})));
+    notify(additions.length+" question(s) imported; "+errors.length+" row(s) need correction.");
+    event.target.value="";
+  }
+  async function importStudents(event:ChangeEvent<HTMLInputElement>){
+    const file=event.target.files?.[0];if(!file)return;
+    const rows=parseCsv(await file.text());if(rows.length<2){notify("No student rows found.");event.target.value="";return;}
+    const headers=rows[0].map(v=>v.trim().toLowerCase());const nameAt=headers.indexOf("name"),idAt=headers.indexOf("student_id"),emailAt=headers.indexOf("email");
+    if(nameAt<0||idAt<0||emailAt<0){notify("Student CSV requires name, student_id and email.");event.target.value="";return;}
+    const additions=rows.slice(1).filter(r=>r[nameAt]?.trim()&&r[idAt]?.trim()&&r[emailAt]?.trim()).map(r=>({name:r[nameAt].trim(),id:r[idAt].trim(),email:r[emailAt].trim(),courses:0,status:"Pending"}));
+    setStudents(current=>[...additions,...current]);notify(additions.length+" student record(s) imported to preview.");event.target.value="";
+  }
+
+  const headings:Record<Page,{eyebrow:string;title:string;description:string}> = {
+    overview:{eyebrow:"ADMINISTRATION",title:"Examination overview",description:"A clear view of your courses, assessments and examination activity."},
+    courses:{eyebrow:"ACADEMIC SETUP",title:"Courses",description:"Organise courses that feed your question banks and examinations."},
+    questions:{eyebrow:"QUESTION MANAGEMENT",title:"Question bank",description:"Maintain reusable questions by course, topic, type and difficulty."},
+    exams:{eyebrow:"ASSESSMENT MANAGEMENT",title:"Examinations",description:"Build timed CBT papers and configure the marking scheme before publishing."},
+    monitoring:{eyebrow:"EXAMINATION OPERATIONS",title:"Live monitoring",description:"Invigilator view within the admin dashboard. Monitor every active candidate and connection."},
+    students:{eyebrow:"CANDIDATE MANAGEMENT",title:"Students",description:"Manage student records, course access and account readiness."},
+    results:{eyebrow:"ASSESSMENT OUTCOMES",title:"Results & marking",description:"Review objective scores, mark theory responses and release approved results."},
+    settings:{eyebrow:"WORKSPACE CONFIGURATION",title:"Settings",description:"Configure platform defaults and examination behaviour."}
+  };
+  function Header({action,actionLabel}:{action?:()=>void;actionLabel?:string}){
+    const h=headings[page];return <div className="page-heading"><div><div className="eyebrow">{h.eyebrow}</div><h1>{h.title}</h1><p>{h.description}</p></div>{action&&<button className="btn btn-primary" onClick={action}><Plus size={16}/>{actionLabel}</button>}</div>;
+  }
+  function Stat({label,value,note,icon:Icon,tone="blue"}:{label:string;value:string;note:string;icon:LucideIcon;tone?:string}){
+    return <div className="stat"><div className="stat-head"><span>{label}</span><i className={"stat-icon "+tone}><Icon size={18}/></i></div><strong>{value}</strong><small>{note}</small></div>;
+  }
+  function Connection({value}:{value:string}){
+    const Icon=value==="Strong"?Wifi:value==="Weak"?Signal:WifiOff;
+    return <span className={"connection "+value.toLowerCase()}><Icon size={14}/>{value}</span>;
+  }
+  function PreviewNote({title,children}:{title:string;children:string}){
+    return <div className="preview-note"><AlertTriangle size={16}/><div><strong>{title}</strong><span>{children}</span></div><em>PREVIEW DATA</em></div>;
+  }
+  function Overview(){
+    const live=candidates.filter(c=>c.status!=="Submitted");
+    return <>
+      <Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/>
+      <PreviewNote title="Prototype data — not connected to live records">Numbers, sessions and candidate activity on this screen are illustrative. The Neon schema and server-side CBT workflows are being built on the development branch.</PreviewNote>
+      <div className="stats-grid">
+        <Stat label="Courses" value={String(courses.length)} note="Available in this workspace" icon={BookOpen}/>
+        <Stat label="Questions in bank" value={totalQuestions.toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
+        <Stat label="Upcoming examinations" value={String(exams.filter(e=>e.status==="Draft"||e.status==="Scheduled").length)} note="Drafts and scheduled papers" icon={CalendarDays} tone="amber"/>
+        <Stat label="Candidates in session" value={String(live.length)} note="Illustrative live session" icon={Users} tone="green"/>
+      </div>
+      <div className="overview-grid">
+        <section className="panel">
+          <div className="panel-heading"><div><h2>Live examination session</h2><p>CSC 201 · Computer Fundamentals</p></div><Pill tone="success">Live preview</Pill></div>
+          <div className="session-metrics"><div><strong>36</strong><span>Candidates present</span></div><div><strong>31</strong><span>In progress</span></div><div><strong>05</strong><span>Submitted</span></div><div><strong>02</strong><span>Need attention</span></div></div>
+          <Progress value={72}/><div className="session-foot"><span>Average completion <b>72%</b></span><button className="link-button" onClick={()=>go("monitoring")}>Open invigilator view <ChevronRight size={14}/></button></div>
+          <div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Progress</th><th>Connection</th><th>Status</th></tr></thead><tbody>{candidates.slice(0,4).map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.reg}</small></td><td><div className="table-progress"><Progress value={c.progress}/><b>{c.progress}%</b></div></td><td><Connection value={c.connection}/></td><td><Pill tone={c.status==="Reconnecting"?"warning":"success"}>{c.status}</Pill></td></tr>)}</tbody></table></div>
+        </section>
+        <section className="panel">
+          <div className="panel-heading"><div><h2>Upcoming examinations</h2><p>Next on your schedule</p></div><button className="icon-btn" onClick={()=>go("exams")}><MoreHorizontal size={18}/></button></div>
+          <div className="upcoming-list">{exams.filter(e=>e.status!=="Completed").slice(0,3).map(e=><div className="upcoming" key={e.id}><div className="date-box"><b>{new Date(e.opens).getDate().toString().padStart(2,"0")}</b><small>{new Intl.DateTimeFormat("en",{month:"short"}).format(new Date(e.opens)).toUpperCase()}</small></div><div><b>{e.title}</b><span>{e.course} · {e.duration} min · {e.count} questions</span><small>{formatDate(e.opens)}</small></div><Pill tone={e.status==="Scheduled"?"info":"neutral"}>{e.status}</Pill></div>)}</div>
+          <button className="btn btn-secondary full" onClick={()=>go("exams")}>Manage examinations <ChevronRight size={14}/></button>
+        </section>
+      </div>
+      <div className="lower-grid">
+        <section className="panel"><div className="panel-heading"><div><h2>Course question banks</h2><p>Question volume by course</p></div><button className="link-button" onClick={()=>go("courses")}>All courses <ChevronRight size={14}/></button></div><div className="bank-bars">{courses.slice(0,6).map(c=><div className="bank-row" key={c.id}><div><b>{c.code}</b><span>{c.name}</span></div><Progress value={c.questions/220*100}/><strong>{c.questions}</strong></div>)}</div></section>
+        <section className="panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common administration tasks</p></div></div><div className="quick-actions"><button onClick={()=>setModal("question")}><i className="qa purple"><Plus size={16}/></i><span><b>Add question</b><small>Write a question manually</small></span><ChevronRight size={15}/></button><button onClick={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}}><i className="qa blue"><ClipboardCheck size={16}/></i><span><b>Build an examination</b><small>Set questions, time and marks</small></span><ChevronRight size={15}/></button><button onClick={()=>setModal("student")}><i className="qa green"><UserRound size={16}/></i><span><b>Add a student</b><small>Create a candidate record</small></span><ChevronRight size={15}/></button></div></section>
+      </div>
+    </>;
+  }
+  function Courses(){
+    const visible=courses.filter(c=>(c.code+" "+c.name+" "+c.department).toLowerCase().includes(search.toLowerCase()));
+    return <><Header action={()=>setModal("course")} actionLabel="Add course"/><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search courses by name or code"/></div><span className="toolbar-count">{visible.length} courses</span></div><div className="course-grid">{visible.map(c=><article className="course-card" key={c.id}><div className="course-card-head"><span>{c.code}</span><button className="icon-btn"><MoreHorizontal size={17}/></button></div><h3>{c.name}</h3><p>{c.department}</p><div className="course-stats"><div><FileQuestion size={15}/><b>{c.questions}</b><small>Questions</small></div><div><Users size={15}/><b>{c.students}</b><small>Students</small></div></div><div className="course-foot"><Pill tone="success">Active</Pill><button className="link-button" onClick={()=>{setCourseFilter(c.code);go("questions");}}>Open question bank <ChevronRight size={13}/></button></div></article>)}</div></>;
+  }
+  function Questions(){
+    const visible=questions.filter(q=>(courseFilter==="All courses"||q.course===courseFilter)&&(q.prompt+" "+q.topic+" "+q.course).toLowerCase().includes(search.toLowerCase()));
+    return <><Header action={()=>setModal("question")} actionLabel="Add question"/><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search question text or topic"/></div><label className="filter"><Filter size={14}/><select value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option>All courses</option>{courses.map(c=><option key={c.id}>{c.code}</option>)}</select><ChevronDown size={13}/></label><button className="btn btn-secondary" onClick={()=>downloadCsv("hots-question-bank-template.csv","course_code,topic,question,type,option_a,option_b,option_c,option_d,correct_answer,marks,difficulty\nCSC 201,Computer architecture,Which component executes instructions?,single_choice,CPU,Monitor,Keyboard,Mouse,A,2,Medium\n")}><Download size={14}/> CSV template</button><button className="btn btn-secondary" onClick={()=>questionFile.current?.click()}><ArrowUpFromLine size={14}/> Import CSV</button><input ref={questionFile} className="hidden" type="file" accept=".csv,text/csv" onChange={importQuestions}/></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Question library</h2><p>{visible.length} visible in this preview · answer keys are not shown in this list</p></div><button className="link-button" onClick={()=>{setSearch("");setCourseFilter("All courses");}}>Clear filters</button></div><div className="table-wrap"><table><thead><tr><th>Question</th><th>Course / topic</th><th>Type</th><th>Marks</th><th>Difficulty</th></tr></thead><tbody>{visible.map(q=><tr key={q.id}><td className="question-cell"><b>{q.prompt}</b><small>{q.id}</small></td><td><b>{q.course}</b><small>{q.topic}</small></td><td>{q.type}</td><td><b>{q.marks}</b></td><td><span className={"difficulty "+q.difficulty.toLowerCase()}>{q.difficulty}</span></td></tr>)}</tbody></table>{visible.length===0&&<div className="empty"><FileQuestion size={23}/><b>No questions found</b><span>Try a different course or search.</span></div>}</div></section><div className="helper"><ShieldCheck size={15}/> Correct answers will be stored separately and never included in student question payloads.</div></>;
+  }
+  function Exams(){
+    const visible=exams.filter(e=>(e.title+" "+e.course).toLowerCase().includes(search.toLowerCase()));
+    return <><Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/><div className="default-banner"><Target size={18}/><div><b>Default examination format</b><span>60 questions · Final score out of 100 · Both values editable for every examination</span></div><button className="link-button" onClick={()=>go("settings")}>View defaults <ChevronRight size={13}/></button></div><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search examinations"/></div><span className="toolbar-count">{visible.length} examinations</span></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Examination schedule</h2><p>Draft, scheduled, live and completed papers</p></div></div><div className="table-wrap"><table><thead><tr><th>Examination</th><th>Course</th><th>Opens</th><th>Duration</th><th>Paper setup</th><th>Status</th><th/></tr></thead><tbody>{visible.map(e=><tr key={e.id}><td><b>{e.title}</b><small>{e.id}</small></td><td>{e.course}</td><td>{formatDate(e.opens)}</td><td>{e.duration} min</td><td><b>{e.count} questions</b><small>{e.total} total marks</small></td><td><Pill tone={e.status==="Scheduled"?"info":e.status==="Completed"?"success":"neutral"}>{e.status}</Pill></td><td><button className="icon-btn" onClick={()=>notify("Exam editing and publishing will use persistent records after backend connection.")}><MoreHorizontal size={17}/></button></td></tr>)}</tbody></table>{visible.length===0&&<div className="empty">No examinations found.</div>}</div></section><div className="two-helpers"><div className="helper"><Clock3 size={15}/> The server will enforce deadlines; browser countdowns are display-only.</div><div className="helper"><CheckCircle2 size={15}/> Objective questions are marked automatically; theory remains pending for manual marking.</div></div></>;
+  }
+  function Monitoring(){
+    const active=candidates.filter(c=>c.status!=="Submitted");
+    return <><Header/><div className="monitor-banner"><i><Activity size={18}/></i><div><b>Invigilator console</b><span>This is an area inside the single admin dashboard, not a separate invigilator dashboard.</span></div><em><span/> LIVE PREVIEW</em></div><div className="stats-grid"><Stat label="Candidates in session" value={String(active.length)} note="Illustrative active attempts" icon={Users}/><Stat label="Submitted" value={String(candidates.length-active.length)} note="Completed attempts" icon={CheckCircle2} tone="green"/><Stat label="Connection warnings" value="02" note="Requires invigilator review" icon={WifiOff} tone="amber"/><Stat label="Flagged events" value="02" note="Illustrative event log" icon={Flag} tone="rose"/></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Candidate activity</h2><p>CSC 201 · End of Module · 60 questions · 100 marks</p></div><div className="inline-actions"><Pill tone="success">Live preview</Pill><button className="btn btn-secondary" onClick={()=>notify("Live refresh will use persisted attempt data after backend integration.")}><RefreshCw size={14}/>Refresh</button></div></div><div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Answered</th><th>Progress</th><th>Elapsed</th><th>Connection</th><th>Last autosave</th><th>Events</th><th>Status</th><th/></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.reg}</small></td><td><b>{c.answered}/{c.total}</b></td><td><div className="table-progress"><Progress value={c.progress}/><b>{c.progress}%</b></div></td><td className="tabular">{c.elapsed}</td><td><Connection value={c.connection}/></td><td>{c.saved}</td><td>{c.events?<span className="event-badge"><Flag size={11}/>{c.events}</span>:"—"}</td><td><Pill tone={c.status==="Reconnecting"?"warning":c.status==="Submitted"?"success":"info"}>{c.status}</Pill></td><td><button className="btn btn-quiet small" onClick={()=>{setCandidateFocus(c);setModal("candidate");}}>Inspect</button></td></tr>)}</tbody></table></div></section><div className="monitor-grid"><section className="panel"><div className="panel-heading"><div><h2>Invigilation event stream</h2><p>Recent candidate session alerts</p></div></div><div className="event-list"><div className="event-row"><i className="warn"><WifiOff size={15}/></i><div><b>Tunde Adebayo lost connection</b><small>HOTS/26/0103 · Last autosave 3 minutes ago</small></div><time>3 min ago</time></div><div className="event-row"><i className="warn"><Flag size={15}/></i><div><b>Maryam Bello — focus-change event</b><small>Review event context before taking action</small></div><time>8 min ago</time></div><div className="event-row"><i className="good"><Check size={15}/></i><div><b>Zainab Yusuf submitted successfully</b><small>Attempt locked for marking</small></div><time>1 min ago</time></div></div></section><section className="panel"><div className="panel-heading"><div><h2>Session integrity</h2><p>Connection and attempt health</p></div><ShieldCheck size={18} className="green-text"/></div><div className="integrity"><b>94%</b><span>healthy session rate</span></div><div className="integrity-row"><span>Stable connections</span><b>34 / 36</b></div><div className="integrity-row"><span>Active warnings</span><b className="amber-text">02</b></div><div className="integrity-row"><span>Answer autosave</span><b>Enabled</b></div></section></div><div className="helper"><ShieldCheck size={15}/> Production monitoring must use actual server-side events. Browser focus changes are signals for review, not proof of misconduct.</div></>;
+  }
+  function Students(){
+    const visible=students.filter(s=>(s.name+" "+s.id+" "+s.email).toLowerCase().includes(search.toLowerCase()));
+    return <><Header action={()=>setModal("student")} actionLabel="Add student"/><div className="toolbar"><div className="search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, student ID or email"/></div><span className="toolbar-count">{visible.length} records</span><button className="btn btn-secondary" onClick={()=>downloadCsv("hots-student-template.csv","name,student_id,email\nAda Nwosu,HOTS/26/0201,ada@example.com\n")}><Download size={14}/> CSV template</button><button className="btn btn-secondary" onClick={()=>studentFile.current?.click()}><ArrowUpFromLine size={14}/> Import CSV</button><input ref={studentFile} className="hidden" type="file" accept=".csv,text/csv" onChange={importStudents}/></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Student records</h2><p>Students use individual accounts to access assigned examinations only.</p></div></div><div className="table-wrap"><table><thead><tr><th>Student</th><th>Student ID</th><th>Email</th><th>Enrolled courses</th><th>Account status</th><th/></tr></thead><tbody>{visible.map(s=><tr key={s.id}><td><b>{s.name}</b></td><td>{s.id}</td><td>{s.email}</td><td>{s.courses}</td><td><Pill tone={s.status==="Active"?"success":"warning"}>{s.status}</Pill></td><td><button className="icon-btn" onClick={()=>notify("Account provisioning will be connected to Neon Auth.")}><MoreHorizontal size={17}/></button></td></tr>)}</tbody></table></div></section><div className="helper"><LockKeyhole size={15}/> The admin dashboard is the only management dashboard. Student sign-in will open an assigned exam or exam-access screen, not another dashboard.</div></>;
+  }
+  function Results(){
+    return <><Header/><PreviewNote title="Results workflow preview">The sample totals below illustrate the proposed workflow. No real examination scores or student marks have been recorded.</PreviewNote><div className="stats-grid"><Stat label="Awaiting theory marking" value="18" note="Essay and written responses" icon={FileText} tone="amber"/><Stat label="Ready for review" value="42" note="Objective marking complete" icon={ClipboardCheck}/><Stat label="Approved results" value="126" note="Illustrative released results" icon={CheckCircle2} tone="green"/><Stat label="Average score" value="68.4%" note="Illustrative sample only" icon={BarChart3} tone="violet"/></div><section className="panel table-panel"><div className="panel-heading"><div><h2>Marking and approval queue</h2><p>Review theory responses before approving final results.</p></div></div><div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Examination</th><th>Objective score</th><th>Theory items</th><th>Workflow</th><th/></tr></thead><tbody><tr><td><b>Amara Okafor</b><small>HOTS/26/0018</small></td><td>CSC 201 Mock CBT</td><td>72 / 80</td><td>2 awaiting</td><td><Pill tone="warning">Awaiting review</Pill></td><td><button className="btn btn-quiet small" onClick={()=>notify("Marking workspace will load saved submissions after backend integration.")}>Review</button></td></tr><tr><td><b>Daniel Ibrahim</b><small>HOTS/26/0042</small></td><td>MTH 202 Practice</td><td>—</td><td>0</td><td><Pill tone="success">Approved</Pill></td><td><button className="btn btn-quiet small" onClick={()=>notify("Result detail is not connected in the preview.")}>View</button></td></tr></tbody></table></div></section><div className="helper"><CheckCircle2 size={15}/> Objective score, manual theory marks, approval and publication are separate steps.</div></>;
+  }
+  function Settings(){
+    return <><Header/><div className="settings-grid"><section className="panel"><div className="panel-heading"><div><h2>Examination defaults</h2><p>Prefill new exam forms. Each examination remains editable.</p></div><Target size={18}/></div><div className="setting-row"><div><b>Questions per examination</b><small>Initial value for new exams</small></div><strong>60 questions</strong></div><div className="setting-row"><div><b>Total score</b><small>Final result is expressed against this value</small></div><strong>100 marks</strong></div><div className="setting-row"><div><b>Score calculation</b><small>Scale raw awarded marks to configured total</small></div><strong>Normalised</strong></div><div className="setting-row"><div><b>Attempts</b><small>Can be overridden per exam</small></div><strong>1 attempt</strong></div></section><section className="panel"><div className="panel-heading"><div><h2>Platform configuration</h2><p>HOTS CBT administration</p></div><ShieldCheck size={18}/></div><div className="setting-row"><div><b>Dashboard model</b><small>Single admin dashboard with integrated monitoring</small></div><Pill tone="success">Configured</Pill></div><div className="setting-row"><div><b>Student access</b><small>Individual accounts, assigned examination access</small></div><Pill tone="warning">In development</Pill></div><div className="setting-row"><div><b>Database</b><small>Neon Postgres · cbt-development branch</small></div><Pill tone="success">Branch ready</Pill></div><div className="setting-row"><div><b>Authentication</b><small>Neon Managed Better Auth provisioned</small></div><Pill tone="warning">App integration pending</Pill></div></section></div><div className="helper"><Settings2 size={15}/> Initial defaults do not lock every examination to 60 questions or 100 marks.</div></>;
+  }
+
+  const pageNode=page==="overview"?<Overview/>:page==="courses"?<Courses/>:page==="questions"?<Questions/>:page==="exams"?<Exams/>:page==="monitoring"?<Monitoring/>:page==="students"?<Students/>:page==="results"?<Results/>:<Settings/>;
+
+  return <div className="app">
+    <aside className={"sidebar "+(mobileOpen?"sidebar-open":"")}>
+      <div className="brand"><div className="brand-mark">H</div><div><b>HOTS Exam Desk</b><small>CBT ADMINISTRATION</small></div><button className="sidebar-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
+      <div className="workspace"><span>H</span><div><b>HOTS Workspace</b><small>Administration</small></div><ChevronDown size={14}/></div>
+      <nav>{navigation.map(group=><div className="nav-group" key={group.title}><span className="nav-caption">{group.title}</span>{group.items.map(item=><button key={item.id} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>go(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.badge&&<em>{item.badge}</em>}</button>)}</div>)}</nav>
+      <div className="sidebar-security"><ShieldCheck size={18}/><div><b>Exam integrity</b><small>Protected answer keys<br/>Server-controlled timing</small></div></div>
+      <div className="admin-profile"><span>AD</span><div><b>Platform Admin</b><small>Administrator</small></div><MoreHorizontal size={17}/></div>
+    </aside>
+    {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close menu"/>}
+    <main className="main">
+      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu size={19}/></button><div className="crumb">HOTS Exam Desk <ChevronRight size={13}/><b>{activeLabel}</b></div></div><div className="top-right"><span className="environment"><i/> PREVIEW ENVIRONMENT</span><button className="icon-btn notification" onClick={()=>notify("No new notifications in this preview.")}><Bell size={17}/><i/></button><div className="top-admin"><span>AD</span><div><b>Admin</b><small>Workspace owner</small></div><ChevronDown size={13}/></div></div></header>
+      <div className="content">{pageNode}<footer><span>HOTS Exam Desk <b>·</b> Administration workspace</span><span>Development preview <b>·</b> Not for live examinations</span></footer></div>
+    </main>
+    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><section className="modal" role="dialog" aria-modal="true"><div className="modal-title"><div><small>HOTS ADMINISTRATION</small><h2>{modal==="course"?"Create course":modal==="question"?"Add a question":modal==="exam"?"Build examination":modal==="student"?"Add student record":"Candidate details"}</h2></div><button className="icon-btn" onClick={()=>setModal(null)}><X size={18}/></button></div>
+      {modal==="course"&&<form onSubmit={saveCourse}><div className="form-grid"><label>Course code<input name="code" placeholder="e.g. CSC 201" required/></label><label>Course name<input name="name" placeholder="Course title" required/></label><label className="wide">Department<select name="department"><option>Computing</option><option>Sciences</option><option>General Studies</option><option>Engineering</option><option>Business</option><option>Other</option></select></label></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Create course</button></div></form>}
+      {modal==="question"&&<form onSubmit={saveQuestion}><div className="form-grid"><label>Course<select name="course" required>{courses.map(c=><option key={c.id}>{c.code}</option>)}</select></label><label>Topic<input name="topic" placeholder="e.g. Computer architecture" required/></label><label className="wide">Question type<select name="type" value={questionType} onChange={e=>setQuestionType(e.target.value)}><option>Multiple choice</option><option>Multiple select</option><option>True / false</option><option>Short answer</option><option>Essay</option></select></label><label className="wide">Question text<textarea name="prompt" rows={3} required placeholder="Enter the full question..."/></label>{(questionType==="Multiple choice"||questionType==="Multiple select")&&<><label>Option A<input name="optionA" required/></label><label>Option B<input name="optionB" required/></label><label>Option C<input name="optionC"/></label><label>Option D<input name="optionD"/></label><label className="wide">Correct answer key<input name="answer" placeholder={questionType==="Multiple select"?"e.g. A,C":"e.g. B"} required/><small>Answer keys are saved separately and must never be sent to student browsers.</small></label></>}{questionType==="True / false"&&<label className="wide">Correct answer<select name="answer"><option>True</option><option>False</option></select></label>}{questionType==="Short answer"&&<label className="wide">Accepted answer(s)<input name="answer" required/></label>}{questionType==="Essay"&&<div className="field-note wide"><FileText size={15}/> Essay responses will be held for manual marking.</div>}<label>Marks<input name="marks" type="number" min="0.25" step="0.25" defaultValue="2" required/></label><label>Difficulty<select name="difficulty"><option>Easy</option><option selected>Medium</option><option>Hard</option></select></label></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Save question</button></div></form>}
+      {modal==="exam"&&<form onSubmit={saveExam}><div className="form-grid"><label className="wide">Examination title<input name="title" placeholder="e.g. First semester CBT examination" required/></label><label className="wide">Course<select name="course">{courses.map(c=><option key={c.id}>{c.code}</option>)}</select></label><label>Questions per attempt<input name="count" type="number" min="1" max="500" value={examQuestions} onChange={e=>setExamQuestions(e.target.value)} required/><small>Default: 60 · Editable</small></label><label>Total score / maximum mark<input name="total" type="number" min="1" max="1000" value={examMarks} onChange={e=>setExamMarks(e.target.value)} required/><small>Default: 100 · Editable</small></label><label>Duration (minutes)<input name="duration" type="number" min="1" max="600" defaultValue="60" required/></label><label>Allowed attempts<select name="attempts"><option>1</option><option>2</option><option>3</option></select></label><label>Opening date and time<input name="opens" type="datetime-local" required/></label><label>Closing date and time<input name="closes" type="datetime-local" required/></label><label className="wide">Score calculation<select value={scoreMode} onChange={e=>setScoreMode(e.target.value)}><option value="normalise">Normalise raw marks to configured total</option><option value="direct">Use question marks directly</option></select><small>{scoreMode==="normalise"?"Example: raw score 45/60 becomes 75/100.":"Question marks must add up to the configured total before publication."}</small></label><div className="toggle-row wide"><div><b>Randomise question order</b><small>Present a different order per attempt.</small></div><button type="button" className={"toggle "+(randomise?"on":"")} onClick={()=>setRandomise(v=>!v)} aria-pressed={randomise}><i/></button></div><div className="toggle-row wide"><div><b>Shuffle answer options</b><small>Reduce predictable answer patterns.</small></div><button type="button" className={"toggle "+(shuffle?"on":"")} onClick={()=>setShuffle(v=>!v)} aria-pressed={shuffle}><i/></button></div></div><div className="exam-summary"><span><CheckCircle2 size={14}/> Configurable for this examination</span><b>{examQuestions||0} questions · {examMarks||0} total marks</b></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Save draft</button></div></form>}
+      {modal==="student"&&<form onSubmit={saveStudent}><div className="form-grid"><label>Full name<input name="name" required placeholder="Student's full name"/></label><label>Student ID<input name="id" required placeholder="HOTS/26/0201"/></label><label className="wide">Email address<input name="email" type="email" required placeholder="student@example.com"/></label><div className="field-note wide"><LockKeyhole size={15}/> A student record is not a login account. Account creation will be handled through the authenticated admin workflow.</div></div><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="btn btn-primary"><Plus size={14}/>Add student</button></div></form>}
+      {modal==="candidate"&&candidateFocus&&<div className="candidate-details"><div className="candidate-heading"><span>{candidateFocus.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</span><div><b>{candidateFocus.name}</b><small>{candidateFocus.reg}</small></div><Pill tone={candidateFocus.status==="Reconnecting"?"warning":"info"}>{candidateFocus.status}</Pill></div><div className="candidate-stats"><div><small>Progress</small><b>{candidateFocus.progress}%</b></div><div><small>Questions answered</small><b>{candidateFocus.answered}/{candidateFocus.total}</b></div><div><small>Time elapsed</small><b>{candidateFocus.elapsed}</b></div><div><small>Last autosave</small><b>{candidateFocus.saved}</b></div><div><small>Connection</small><b><Connection value={candidateFocus.connection}/></b></div><div><small>Flagged events</small><b>{candidateFocus.events}</b></div></div><div className="field-note"><AlertTriangle size={15}/> A production invigilator action must be authorised, written to an audit log and validated on the server.</div><div className="modal-actions"><button className="btn btn-secondary" onClick={()=>setModal(null)}>Close</button><button className="btn btn-primary" onClick={()=>{setModal(null);notify("Event review will use real attempt records after backend integration.");}}>Review events</button></div></div>}
+    </section></div>}
+    {toast&&<div className="toast"><CheckCircle2 size={15}/>{toast}</div>}
+  </div>;
+}
+export default App;
