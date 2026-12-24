@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
 import { adminRequest } from "./api";
+import { authClient } from "./auth-client";
 import {
   Activity, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen,
   CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3,
   FileQuestion, Filter, Flag, GraduationCap, LayoutDashboard, LockKeyhole,
-  Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Signal,
+  Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Signal, PanelLeftClose, PanelLeftOpen, LogOut, UserRoundCog, FileSpreadsheet, Save,
   Users, Wifi, WifiOff, X, BarChart3, ClipboardCheck, MonitorCheck,
   FileText, RefreshCw, Target, UserRound, CalendarClock, Download
 } from "lucide-react";
@@ -12,7 +13,7 @@ import type { LucideIcon } from "lucide-react";
 
 type Page = "overview" | "courses" | "questions" | "exams" | "monitoring" | "students" | "results" | "settings";
 type Course = { id: string; code: string; name: string; questions: number; students: number };
-type Question = { id: string; course: string; topic: string; prompt: string; type: string; marks: number; difficulty: string };
+type Question = { id: string; course: string; topic: string; prompt: string; type: string; marks: number; difficulty: string; answer?: any };
 type Exam = { id: string; title: string; course: string; opens: string; closes: string; duration: number; count: number; total: number; scoreMode: string; status: string };
 type Candidate = { id: string; name: string; reg: string; exam?: string; answered: number; total: number; progress: number; elapsed: string; connection: string; saved: string; events: number; status: string };
 type Student = {recordId?:string;name:string;id:string;email:string;courses:number;status:string};
@@ -68,13 +69,14 @@ function App() {
     async function load(){
       setDataLoading(true);setDataError("");
       try{
-        const [courseData,questionData,examData,studentData,monitorData,resultData]=await Promise.all([
+        const [courseData,questionData,examData,studentData,monitorData,resultData,settingsData]=await Promise.all([
           adminRequest<{data:any[]}>("/api/admin/courses"),
           adminRequest<{data:any[]}>("/api/admin/questions"),
           adminRequest<{data:any[]}>("/api/admin/exams"),
           adminRequest<{data:any[]}>("/api/admin/students"),
           adminRequest<{data:any[];events:any[]}>("/api/admin/monitoring"),
-          adminRequest<{data:any}>("/api/admin/results")
+          adminRequest<{data:any}>("/api/admin/results"),
+          adminRequest<{data:any}>("/api/admin/settings")
         ]);
         if(!active)return;
         setCourses(courseData.data.map(c=>({id:c.id,code:c.code,name:c.name,questions:Number(c.questions||0),students:Number(c.students||0)})));
@@ -82,7 +84,7 @@ function App() {
         setExams(examData.data.map(e=>({id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration||0),count:Number(e.count||0),total:Number(e.total||0),scoreMode:e.scoreMode,status:String(e.status||"draft").replace(/^./,v=>v.toUpperCase())})));
         setStudents(studentData.data.map(p=>({recordId:p.id,name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
         setCandidates(monitorData.data.map((p:any)=>({id:p.id,name:p.name,reg:p.registrationNumber,exam:p.exam+" · "+p.courseCode,answered:Number(p.answered||0),total:Number(p.total||0),progress:Number(p.progress||0),elapsed:new Date((Number(p.elapsedSeconds)||0)*1000).toISOString().slice(11,19),connection:p.connection,saved:p.lastSavedAt?new Date(p.lastSavedAt).toLocaleTimeString():"—",events:Number(p.flags||0),status:String(p.status||"").replace(/^./,v=>v.toUpperCase())})));
-        setResults(resultData.data);setInvigilationEvents(monitorData.events||[]);
+        setResults(resultData.data);setInvigilationEvents(monitorData.events||[]);setAdminSettings(settingsData.data||{});
       }catch(error){if(active)setDataError(error instanceof Error?error.message:"Could not load examination records.");}
       finally{if(active)setDataLoading(false);}
     }
@@ -101,6 +103,10 @@ function App() {
   const [shuffle,setShuffle]=useState(true);
   const [toast,setToast]=useState("");
   const [mobileOpen,setMobileOpen]=useState(false);
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
+  const [profileMenuOpen,setProfileMenuOpen]=useState(false);
+  const [adminSettings,setAdminSettings]=useState<any>({adminDisplayName:"Super Admin",defaultQuestions:60,defaultTotal:100,defaultPass:40,defaultDuration:60,defaultAttempts:1,scoreMode:"normalise",randomise:true,shuffle:true,backtracking:true,showResultImmediately:false});
+  const [settingsSaving,setSettingsSaving]=useState(false);
   const questionFile=useRef<HTMLInputElement>(null);
   const activeLabel=navigation.flatMap(group=>group.items).find(item=>item.id===page)?.label??"Overview";
   const totalQuestions=useMemo(()=>courses.reduce((n,c)=>n+c.questions,0),[courses]);
@@ -141,7 +147,7 @@ function App() {
     const type=String(d.get("type")),marks=Number(d.get("marks")),prompt=String(d.get("prompt")||"").trim(),courseCode=String(d.get("course"));
     if(!prompt || !Number.isFinite(marks) || marks<=0){notify("Enter the question and valid marks.");return;}
     const options=["A","B","C","D"].map(key=>({key,text:String(d.get("option"+key)||"").trim()})).filter(o=>o.text);
-    const payload:any={courseCode,topic:String(d.get("topic")||"General"),prompt,type,marks,difficulty:String(d.get("difficulty")||"Medium"),options};
+    const payload:any={courseCode,topic:"General",prompt,type,marks,difficulty:String(d.get("difficulty")||"Medium"),options};
     if(type==="Essay")payload.markingNotes=String(d.get("markingNotes")||"");
     else payload.answer=String(d.get("answer")||"").trim();
     try{
@@ -167,13 +173,13 @@ function App() {
     const file=event.target.files?.[0];if(!file)return;
     const rows=parseCsv(await file.text());if(rows.length<2){notify("No question rows found.");event.target.value="";return;}
     const headers=rows[0].map(v=>v.trim().toLowerCase());const at=(key:string)=>headers.indexOf(key);
-    const required=["course_code","topic","question","type","correct_answer","marks"];
+    const required=["course_title","question","type","correct_answer","marks"];
     const missing=required.filter(k=>at(k)<0);
     if(missing.length){notify("Missing columns: "+missing.join(", "));event.target.value="";return;}
     const additions:any[]=[];const errors:string[]=[];
     rows.slice(1).forEach((row,index)=>{
       const get=(key:string)=>String(row[at(key)]??"").trim();
-      const courseCode=get("course_code").toUpperCase(),marks=Number(get("marks")),rawType=get("type").toLowerCase();
+      const courseTitle=get("course_title").toLowerCase(),courseCode=courses.find(c=>c.name.toLowerCase()===courseTitle)?.code||"",marks=Number(get("marks")),rawType=get("type").toLowerCase();
       const type=rawType==="true_false"?"True / false":rawType==="essay"?"Essay":rawType==="short_answer"?"Short answer":rawType==="multiple_select"?"Multiple select":"Multiple choice";
       const options=["A","B","C","D"].map(key=>({key,text:get("option_"+key.toLowerCase())})).filter(o=>o.text);
       if(!courses.some(c=>c.code.toUpperCase()===courseCode)||!get("question")||!get("correct_answer")||!Number.isFinite(marks)||marks<=0||(type==="Multiple choice"||type==="Multiple select")&&options.length<2){errors.push(String(index+2));return;}
@@ -231,13 +237,13 @@ function App() {
     };
     const createExam=()=>{
       if(!courses.length){go("courses");notify("Create a course before scheduling an examination.");return;}
-      setExamQuestions("60");setExamMarks("100");setModal("exam");
+      setExamQuestions(String(adminSettings.defaultQuestions??60));setExamMarks(String(adminSettings.defaultTotal??100));setScoreMode(adminSettings.scoreMode??"normalise");setRandomise(adminSettings.randomise!==false);setShuffle(adminSettings.shuffle!==false);setModal("exam");
     };
     return <div className="dashboard-page">
       <section className="dashboard-hero">
         <div className="dashboard-hero-top">
           <div className="dashboard-hero-copy">
-            <span className="dashboard-kicker">HOTS EXAM DESK <i/> ADMINISTRATION</span>
+            
             <h1>Examination control centre</h1>
             <p>Prepare question papers, oversee candidate sessions and move results through marking and release.</p>
           </div>
@@ -396,14 +402,14 @@ function App() {
   const pageNode=page==="overview"?<Overview/>:page==="courses"?<Courses/>:page==="questions"?<Questions/>:page==="exams"?<Exams/>:page==="monitoring"?<Monitoring/>:page==="students"?<Students/>:page==="results"?<Results/>:<Settings/>;
 
   return <div className="app">
-    <aside className={"sidebar "+(mobileOpen?"sidebar-open":"")}>
+    <aside className={"sidebar "+(mobileOpen?"sidebar-open ":"")+(sidebarCollapsed?"sidebar-collapsed":"")}>
       <div className="brand"><div className="brand-mark"><img src="/hots-logo.jpg" alt="HOTS Exam Desk"/></div><div><b>HOTS Exam Desk</b><small>CBT ADMINISTRATION</small></div><button className="sidebar-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
-      <nav>{navigation.map(group=><div className="nav-group" key={group.title}><span className="nav-caption">{group.title}</span>{group.items.map(item=><button key={item.id} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>go(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.badge&&<em>{item.badge}</em>}</button>)}</div>)}</nav>
-      <div className="admin-profile"><span>AD</span><div><b>Platform Admin</b><small>Administrator</small></div><MoreHorizontal size={17}/></div>
+      <nav>{navigation.map(group=><div className="nav-group" key={group.title}><span className="nav-caption">{group.title}</span>{group.items.map(item=><button key={item.id} title={sidebarCollapsed?item.label:undefined} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>go(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.badge&&<em>{item.badge}</em>}</button>)}</div>)}</nav>
+      <div className="admin-profile"><span>{String(adminSettings.adminDisplayName||"Super Admin").split(/\s+/).map((part:string)=>part[0]).join("").slice(0,2).toUpperCase()}</span><div><b>{adminSettings.adminDisplayName||"Super Admin"}</b><small>Super Admin</small></div><button className="profile-menu-trigger" aria-label="Administrator menu" onClick={()=>setProfileMenuOpen(v=>!v)}><MoreHorizontal size={18}/></button>{profileMenuOpen&&<div className="profile-menu"><button onClick={()=>{setProfileMenuOpen(false);go("settings");}}><UserRoundCog size={15}/>Edit profile</button><button onClick={async()=>{setProfileMenuOpen(false);await authClient.signOut();window.location.reload();}}><LogOut size={15}/>Sign out</button></div>}</div>
     </aside>
     {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close menu"/>}
     <main className="main">
-      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={19}/></button><div className="crumb">HOTS Exam Desk <ChevronRight size={13}/><b>{activeLabel}</b></div></div></header>
+      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={19}/></button><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"}>{sidebarCollapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}</button><div className="crumb">HOTS Exam Desk <ChevronRight size={13}/><b>{activeLabel}</b></div></div></header>
       <div className="content">{pageNode}</div>
     </main>
     {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><section className="modal" role="dialog" aria-modal="true"><div className="modal-title"><div><small>HOTS ADMINISTRATION</small><h2>{modal==="course"?"Create course":modal==="question"?"Add a question":modal==="exam"?"Build examination":"Candidate details"}</h2></div><button className="icon-btn" onClick={()=>setModal(null)}><X size={18}/></button></div>
