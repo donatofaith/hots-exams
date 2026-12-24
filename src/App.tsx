@@ -289,7 +289,7 @@ function App() {
       catch(error){notify(error instanceof Error?error.message:"Result update failed.");}
     }
     const exportRows=[["Candidate","Student ID","Examination","Course","Raw score","Final score","Percentage","Status"],...rows.map((r:any)=>[r.candidate,r.studentId,r.examination,r.courseCode,r.rawScore??"",r.finalScore??"",r.percentage==null?"":Number(r.percentage).toFixed(1),r.status])];
-    const exportResults=()=>downloadCsv("hots-exam-results.csv",exportRows.map(row=>row.map(value=>JSON.stringify(String(value??""))).join(",")).join("\n"));
+    const exportResults=()=>downloadCsv("hots-exam-results.csv",exportRows.map(row=>row.map((value:unknown)=>JSON.stringify(String(value??""))).join(",")).join("\n"));
     return <><Header/><div className="results-actions"><button className="btn btn-secondary" onClick={()=>window.print()}><FileText size={14}/>Print results</button><button className="btn btn-secondary" onClick={exportResults}><Download size={14}/>Export for Excel (CSV)</button></div><div className="stats-grid">
       <Stat label="Awaiting theory marking" value={String(summary.awaitingMarking??0)} note="Submitted attempts requiring marking" icon={FileText} tone="amber"/>
       <Stat label="Ready for review" value={String(summary.readyForReview??0)} note="Marked attempts" icon={ClipboardCheck}/>
