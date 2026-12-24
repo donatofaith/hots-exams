@@ -14,43 +14,9 @@ type Page = "overview" | "courses" | "questions" | "exams" | "monitoring" | "stu
 type Course = { id: string; code: string; name: string; department: string; questions: number; students: number };
 type Question = { id: string; course: string; topic: string; prompt: string; type: string; marks: number; difficulty: string };
 type Exam = { id: string; title: string; course: string; opens: string; closes: string; duration: number; count: number; total: number; scoreMode: string; status: string };
-type Candidate = { id: string; name: string; reg: string; answered: number; total: number; progress: number; elapsed: string; connection: string; saved: string; events: number; status: string };
+type Candidate = { id: string; name: string; reg: string; exam?: string; answered: number; total: number; progress: number; elapsed: string; connection: string; saved: string; events: number; status: string };
+type Student = {name:string;id:string;email:string;courses:number;status:string};
 
-const courseSeed: Course[] = [
-  { id:"c1",code:"CSC 201",name:"Computer Fundamentals",department:"Computing",questions:214,students:126 },
-  { id:"c2",code:"MTH 202",name:"General Mathematics II",department:"Sciences",questions:186,students:118 },
-  { id:"c3",code:"PHY 203",name:"General Physics",department:"Sciences",questions:172,students:104 },
-  { id:"c4",code:"ENG 201",name:"Use of English",department:"General Studies",questions:163,students:132 },
-  { id:"c5",code:"BIO 202",name:"General Biology",department:"Life Sciences",questions:194,students:96 },
-  { id:"c6",code:"CHM 204",name:"General Chemistry",department:"Sciences",questions:171,students:82 },
-  { id:"c7",code:"STA 201",name:"Introduction to Statistics",department:"Sciences",questions:148,students:76 }
-];
-const questionSeed: Question[] = [
-  {id:"QST-1048",course:"CSC 201",topic:"Computer architecture",prompt:"Which component executes instructions and performs arithmetic operations?",type:"Multiple choice",marks:2,difficulty:"Medium"},
-  {id:"QST-1047",course:"MTH 202",topic:"Differentiation",prompt:"Differentiate the function f(x) = 3x² + 5x − 7.",type:"Short answer",marks:3,difficulty:"Medium"},
-  {id:"QST-1046",course:"PHY 203",topic:"Mechanics",prompt:"The acceleration due to gravity is constant at every point on Earth.",type:"True / false",marks:1,difficulty:"Easy"},
-  {id:"QST-1045",course:"ENG 201",topic:"Grammar",prompt:"Choose the sentence with the correct subject–verb agreement.",type:"Multiple choice",marks:2,difficulty:"Easy"},
-  {id:"QST-1044",course:"BIO 202",topic:"Cell biology",prompt:"Explain the role of mitochondria in a eukaryotic cell.",type:"Essay",marks:5,difficulty:"Hard"}
-];
-const examSeed: Exam[] = [
-  {id:"EX-027",title:"Computer Fundamentals — End of Module",course:"CSC 201",opens:"2027-01-08T09:00",closes:"2027-01-08T10:30",duration:60,count:60,total:100,scoreMode:"normalise",status:"Scheduled"},
-  {id:"EX-026",title:"General Mathematics — Mock CBT",course:"MTH 202",opens:"2027-01-06T11:00",closes:"2027-01-06T13:00",duration:75,count:60,total:100,scoreMode:"normalise",status:"Draft"},
-  {id:"EX-025",title:"Use of English — Practice",course:"ENG 201",opens:"2026-12-20T10:00",closes:"2026-12-20T11:30",duration:60,count:60,total:100,scoreMode:"normalise",status:"Completed"}
-];
-const candidateSeed: Candidate[] = [
-  {id:"1",name:"Amara Okafor",reg:"HOTS/26/0018",answered:47,total:60,progress:78,elapsed:"00:46:12",connection:"Strong",saved:"Just now",events:0,status:"In progress"},
-  {id:"2",name:"David Ibrahim",reg:"HOTS/26/0042",answered:37,total:60,progress:62,elapsed:"00:37:08",connection:"Strong",saved:"12 sec ago",events:0,status:"In progress"},
-  {id:"3",name:"Maryam Bello",reg:"HOTS/26/0071",answered:55,total:60,progress:91,elapsed:"00:54:33",connection:"Weak",saved:"2 min ago",events:1,status:"In progress"},
-  {id:"4",name:"Tunde Adebayo",reg:"HOTS/26/0103",answered:26,total:60,progress:43,elapsed:"00:25:19",connection:"Offline",saved:"3 min ago",events:1,status:"Reconnecting"},
-  {id:"5",name:"Zainab Yusuf",reg:"HOTS/26/0119",answered:60,total:60,progress:100,elapsed:"00:58:04",connection:"Strong",saved:"1 min ago",events:0,status:"Submitted"}
-];
-const studentSeed = [
-  {name:"Amara Okafor",id:"HOTS/26/0018",email:"amara.okafor@example.com",courses:4,status:"Active"},
-  {name:"David Ibrahim",id:"HOTS/26/0042",email:"david.ibrahim@example.com",courses:3,status:"Active"},
-  {name:"Maryam Bello",id:"HOTS/26/0071",email:"maryam.bello@example.com",courses:5,status:"Active"},
-  {name:"Tunde Adebayo",id:"HOTS/26/0103",email:"tunde.adebayo@example.com",courses:2,status:"Pending"},
-  {name:"Zainab Yusuf",id:"HOTS/26/0119",email:"zainab.yusuf@example.com",courses:4,status:"Active"}
-];
 const navigation: {title:string;items:{id:Page;label:string;icon:LucideIcon;badge?:string}[]}[] = [
   {title:"EXAMINATION MANAGEMENT",items:[{id:"overview",label:"Overview",icon:LayoutDashboard},{id:"courses",label:"Courses",icon:BookOpen},{id:"questions",label:"Question bank",icon:FileQuestion},{id:"exams",label:"Examinations",icon:ClipboardCheck}]},
   {title:"EXAMINATION OPERATIONS",items:[{id:"monitoring",label:"Live monitoring",icon:MonitorCheck,badge:"3"},{id:"students",label:"Students",icon:Users},{id:"results",label:"Results & marking",icon:BarChart3}]},
@@ -91,7 +57,7 @@ function App() {
   const [questions,setQuestions]=useState<Question[]>([]);
   const [exams,setExams]=useState<Exam[]>([]);
   const [candidates,setCandidates]=useState<Candidate[]>([]);
-  const [students,setStudents]=useState<typeof studentSeed>([]);
+  const [students,setStudents]=useState<Student[]>([]);
   const [dashboard,setDashboard]=useState<any>(null);
   const [results,setResults]=useState<any>(null);
   const [invigilationEvents,setInvigilationEvents]=useState<any[]>([]);
@@ -117,7 +83,7 @@ function App() {
         setQuestions(questionData.data.map(q=>({id:q.id,course:q.courseCode,topic:q.topic,prompt:q.prompt,type:({single_choice:"Multiple choice",multiple_select:"Multiple select",true_false:"True / false",short_answer:"Short answer",essay:"Essay"} as Record<string,string>)[q.questionType]||q.questionType,marks:Number(q.marks),difficulty:String(q.difficulty||"medium").replace(/^./,v=>v.toUpperCase())})));
         setExams(examData.data.map(e=>({id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration||0),count:Number(e.count||0),total:Number(e.total||0),scoreMode:e.scoreMode,status:String(e.status||"draft").replace(/^./,v=>v.toUpperCase())})));
         setStudents(studentData.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
-        setCandidates(monitorData.data.map((p:any)=>({id:p.id,name:p.name,reg:p.registrationNumber,answered:Number(p.answered||0),total:Number(p.total||0),progress:Number(p.progress||0),elapsed:new Date((Number(p.elapsedSeconds)||0)*1000).toISOString().slice(11,19),connection:p.connection,saved:p.lastSavedAt?new Date(p.lastSavedAt).toLocaleTimeString():"—",events:Number(p.flags||0),status:String(p.status||"").replace(/^./,v=>v.toUpperCase())})));
+        setCandidates(monitorData.data.map((p:any)=>({id:p.id,name:p.name,reg:p.registrationNumber,exam:p.exam+" · "+p.courseCode,answered:Number(p.answered||0),total:Number(p.total||0),progress:Number(p.progress||0),elapsed:new Date((Number(p.elapsedSeconds)||0)*1000).toISOString().slice(11,19),connection:p.connection,saved:p.lastSavedAt?new Date(p.lastSavedAt).toLocaleTimeString():"—",events:Number(p.flags||0),status:String(p.status||"").replace(/^./,v=>v.toUpperCase())})));
         setDashboard(dashboardData.data);setResults(resultData.data);setInvigilationEvents(monitorData.events||[]);
       }catch(error){if(active)setDataError(error instanceof Error?error.message:"Could not load examination records.");}
       finally{if(active)setDataLoading(false);}
@@ -259,10 +225,10 @@ function App() {
       <Header action={()=>{setExamQuestions("60");setExamMarks("100");setModal("exam");}} actionLabel="Create examination"/>
       {dataLoading&&<div className="helper">Loading live examination records…</div>}{dataError&&<div className="preview-note"><AlertTriangle size={16}/><div><strong>Live data could not be loaded</strong><span>{dataError}</span></div></div>}
       <div className="stats-grid">
-        <Stat label="Courses" value={String(courses.length)} note="Available in this workspace" icon={BookOpen}/>
-        <Stat label="Questions in bank" value={totalQuestions.toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
-        <Stat label="Upcoming examinations" value={String(exams.filter(e=>e.status==="Draft"||e.status==="Scheduled").length)} note="Drafts and scheduled papers" icon={CalendarDays} tone="amber"/>
-        <Stat label="Candidates in session" value={String(live.length)} note="Illustrative live session" icon={Users} tone="green"/>
+        <Stat label="Courses" value={String(dashboard?.courses??courses.length)} note="Available in this workspace" icon={BookOpen}/>
+        <Stat label="Questions in bank" value={Number(dashboard?.questions??totalQuestions).toLocaleString()} note="Reusable question records" icon={FileQuestion} tone="violet"/>
+        <Stat label="Upcoming examinations" value={String(dashboard?.upcoming??exams.filter(e=>e.status==="Draft"||e.status==="Scheduled").length)} note="Drafts, scheduled and published papers" icon={CalendarDays} tone="amber"/>
+        <Stat label="Candidates in session" value={String(dashboard?.activeAttempts??live.length)} note="Current active attempts" icon={Users} tone="green"/>
       </div>
       <div className="overview-grid">
         <section className="panel">
@@ -301,7 +267,7 @@ function App() {
     const relative=(value:string)=>{if(!value)return "—";const seconds=Math.max(0,Math.floor((Date.now()-new Date(value).getTime())/1000));return seconds<60?seconds+" sec ago":seconds<3600?Math.floor(seconds/60)+" min ago":Math.floor(seconds/3600)+" hr ago";};
     return <><Header/><div className="monitor-banner"><i><Activity size={18}/></i><div><b>Invigilator console</b><span>Live candidate attempts and invigilation events from the database.</span></div><em><span/> DATABASE VIEW</em></div>
       <div className="stats-grid"><Stat label="Candidates in session" value={String(active.length)} note="Active and reconnecting attempts" icon={Users}/><Stat label="Submitted" value={String(candidates.filter(c=>c.status==="Submitted").length)} note="Completed attempts" icon={CheckCircle2} tone="green"/><Stat label="Connection warnings" value={String(candidates.filter(c=>c.connection!=="Strong").length)} note="Based on recent activity" icon={WifiOff} tone="amber"/><Stat label="Unreviewed flags" value={String(flagged.length)} note="Invigilation events" icon={Flag} tone="rose"/></div>
-      <section className="panel table-panel"><div className="panel-heading"><div><h2>Candidate activity</h2><p>Live attempts across all examinations</p></div><div className="inline-actions"><Pill tone="success">Live records</Pill><button className="btn btn-secondary" onClick={()=>window.location.reload()}><RefreshCw size={14}/>Refresh</button></div></div><div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Examination</th><th>Answered</th><th>Progress</th><th>Elapsed</th><th>Connection</th><th>Last autosave</th><th>Flags</th><th>Status</th><th/></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.reg}</small></td><td>—</td><td><b>{c.answered}/{c.total}</b></td><td><div className="table-progress"><Progress value={c.progress}/><b>{c.progress}%</b></div></td><td className="tabular">{c.elapsed}</td><td><Connection value={c.connection}/></td><td>{c.saved}</td><td>{c.events||"—"}</td><td><Pill tone={c.status==="Reconnecting"?"warning":c.status==="Submitted"?"success":"info"}>{c.status}</Pill></td><td><button className="btn btn-quiet small" onClick={()=>{setCandidateFocus(c);setModal("candidate");}}>Inspect</button></td></tr>)}</tbody></table>{candidates.length===0&&<div className="empty"><MonitorCheck size={22}/><b>No candidate attempts found</b><span>Active sessions will appear when students start an examination.</span></div>}</div></section>
+      <section className="panel table-panel"><div className="panel-heading"><div><h2>Candidate activity</h2><p>Live attempts across all examinations</p></div><div className="inline-actions"><Pill tone="success">Live records</Pill><button className="btn btn-secondary" onClick={()=>window.location.reload()}><RefreshCw size={14}/>Refresh</button></div></div><div className="table-wrap"><table><thead><tr><th>Candidate</th><th>Examination</th><th>Answered</th><th>Progress</th><th>Elapsed</th><th>Connection</th><th>Last autosave</th><th>Flags</th><th>Status</th><th/></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.reg}</small></td><td>{c.exam||"—"}</td><td><b>{c.answered}/{c.total}</b></td><td><div className="table-progress"><Progress value={c.progress}/><b>{c.progress}%</b></div></td><td className="tabular">{c.elapsed}</td><td><Connection value={c.connection}/></td><td>{c.saved}</td><td>{c.events||"—"}</td><td><Pill tone={c.status==="Reconnecting"?"warning":c.status==="Submitted"?"success":"info"}>{c.status}</Pill></td><td><button className="btn btn-quiet small" onClick={()=>{setCandidateFocus(c);setModal("candidate");}}>Inspect</button></td></tr>)}</tbody></table>{candidates.length===0&&<div className="empty"><MonitorCheck size={22}/><b>No candidate attempts found</b><span>Active sessions will appear when students start an examination.</span></div>}</div></section>
       <div className="monitor-grid"><section className="panel"><div className="panel-heading"><div><h2>Invigilation event stream</h2><p>Most recent recorded events</p></div></div><div className="event-list">{invigilationEvents.map((e:any)=><div className="event-row" key={e.id}><i className={e.severity==="critical"||e.severity==="warning"?"warn":"good"}><Flag size={15}/></i><div><b>{e.candidate} — {e.description||e.type}</b><small>{e.registrationNumber} · {e.type} · {e.severity}</small></div><time>{relative(e.occurredAt)}</time></div>)}{invigilationEvents.length===0&&<div className="empty">No invigilation events recorded.</div>}</div></section><section className="panel"><div className="panel-heading"><div><h2>Session integrity</h2><p>Calculated from active attempt records</p></div><ShieldCheck size={18} className="green-text"/></div><div className="integrity"><b>{candidates.length?Math.round(candidates.filter(c=>c.connection==="Strong").length/candidates.length*100):100}%</b><span>healthy connection rate</span></div><div className="integrity-row"><span>Stable connections</span><b>{candidates.filter(c=>c.connection==="Strong").length} / {candidates.length}</b></div><div className="integrity-row"><span>Unreviewed warnings</span><b className="amber-text">{flagged.length}</b></div><div className="integrity-row"><span>Answer autosave</span><b>Server recorded</b></div></section></div>
       <div className="helper"><ShieldCheck size={15}/> Connection health is inferred from recent server activity. Browser focus events are signals for review, not proof of misconduct.</div></>;
   }
