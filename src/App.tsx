@@ -311,7 +311,7 @@ function App() {
 
   return <div className="app">
     <aside className={"sidebar "+(mobileOpen?"sidebar-open":"")}>
-      <div className="brand"><div className="brand-mark">H</div><div><b>HOTS Exam Desk</b><small>CBT ADMINISTRATION</small></div><button className="sidebar-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
+      <div className="brand"><div className="brand-mark"><img src="/hots-logo.jpg" alt="HOTS Exam Desk"/></div><div><b>HOTS Exam Desk</b><small>CBT ADMINISTRATION</small></div><button className="sidebar-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
       <nav>{navigation.map(group=><div className="nav-group" key={group.title}><span className="nav-caption">{group.title}</span>{group.items.map(item=><button key={item.id} className={"nav-item "+(page===item.id?"active":"")} onClick={()=>go(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.badge&&<em>{item.badge}</em>}</button>)}</div>)}</nav>
       <div className="admin-profile"><span>AD</span><div><b>Platform Admin</b><small>Administrator</small></div><MoreHorizontal size={17}/></div>
     </aside>
