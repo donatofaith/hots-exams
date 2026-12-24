@@ -24,7 +24,8 @@ async function verifiedPayload(request: RequestLike): Promise<JWTPayload> {
   if (!url) throw new ApiError(503, "Authentication verification is not configured.");
   if (!remoteKeys || remoteKeysUrl !== url) { remoteKeys = createRemoteJWKSet(new URL(url)); remoteKeysUrl = url; }
   try {
-    const { payload } = await jwtVerify(bearer(request), remoteKeys);
+    const origin = new URL(url).origin;
+    const { payload } = await jwtVerify(bearer(request), remoteKeys, { algorithms: ["EdDSA"], issuer: origin, audience: origin });
     if (!payload.sub) throw new ApiError(401, "The sign-in token has no user identity.");
     return payload;
   } catch (error) {
