@@ -83,34 +83,7 @@
 @media(prefers-reduced-motion:reduce){.auth-submit,.auth-field>input,.auth-password-field input{transition:none;}}
 
 
-/* Final alignment and a balanced blue, teal and citrus treatment */
-.auth-shell{
-  background:
-    radial-gradient(ellipse at 14% 18%,rgba(143,196,232,.36),transparent 38%),
-    radial-gradient(ellipse at 88% 78%,rgba(85,169,155,.22),transparent 40%),
-    radial-gradient(ellipse at 58% 44%,rgba(255,255,255,.94),transparent 72%),
-    linear-gradient(145deg,#f3f7fa 0%,#eef5f2 52%,#f8f8ee 100%);
-}
-.auth-product-name{color:#355b78}
-.auth-intro h2{font-size:clamp(25px,5vw,30px);text-align:center}
-.auth-form{justify-items:stretch;max-width:100%;margin-inline:auto}
-.auth-field{justify-items:center;text-align:center;font-size:13px}
-.auth-field>span{text-align:center;width:100%}
-.auth-field>input,.auth-password-field input{height:54px;font-size:15px}
-.auth-code-label{font-size:13px}
-.auth-code-grid input{height:59px;font-size:23px}
-.auth-submit{min-height:54px;font-size:14px;background:linear-gradient(130deg,#a8d2ed,#7eb9d8 58%,#78b9aa);border-color:#86bfd3;color:#173b4b;box-shadow:0 10px 24px rgba(86,151,174,.22)}
-.auth-submit:hover:not(:disabled){box-shadow:0 14px 29px rgba(86,151,174,.28)}
-.auth-switch,.auth-switch button{font-size:13px}
-.auth-field-hint,.auth-intro p,.auth-code-hint{font-size:12px}
-.auth-alert{font-size:13px}
-@media(max-width:520px){
- .auth-card,.auth-card.glass-surface{padding:30px 22px}
- .auth-field>input,.auth-password-field input{height:52px;font-size:14px}
-}
-
-
-/* Authentication alignment — centre the actual controls, not only their labels. */
+/* Keep the existing sign-in design while centring the form controls. */
 .auth-shell,.auth-layout{width:100%;min-height:100svh}
 .auth-layout{display:flex!important;align-items:center!important;justify-content:center!important;margin-inline:auto!important}
 .auth-card,.auth-card.glass-surface{margin-inline:auto!important}
@@ -128,25 +101,3 @@
 .auth-intro,.auth-institution,.auth-success-panel{text-align:center!important;justify-items:center!important}
 .auth-code-label{justify-content:center!important}
 .auth-code-hint{text-align:center!important}
-
-
-/* HOTS Exam Desk identity lockup on all authentication steps. */
-.auth-institution{gap:12px;margin-bottom:27px}
-.auth-institution>img{display:none}
-.auth-brand-lockup{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;text-align:left}
-.auth-brand-mark{display:grid;place-items:center;width:54px;height:54px;border-radius:10px;background:#0f6cbf;color:#fff;font-size:30px;font-weight:850;letter-spacing:-2px;box-shadow:0 5px 14px #0f6cbf28}
-.auth-brand-copy{display:grid;gap:1px;color:#263746}
-.auth-brand-copy strong{font-size:22px;line-height:1.05;letter-spacing:1.2px;font-weight:850}
-.auth-brand-copy b{font-size:13px;letter-spacing:2.4px;font-weight:800}
-.auth-brand-copy small{margin-top:4px;color:#667887;font-size:8px;letter-spacing:1.2px;font-weight:750}
-.auth-shell{background:linear-gradient(145deg,#f5f7f9,#eef4f8)}
-.auth-shell::before{background:#dcecf8}.auth-shell::after{background:#e8f0f6}
-.auth-card,.auth-card.glass-surface{border:1px solid #dce3e8;border-radius:8px;box-shadow:0 12px 35px #26374612;background:#fff;backdrop-filter:none}
-.auth-product-name{color:#0f6cbf}
-.auth-intro h2{color:#263746}
-.auth-field{color:#405461}
-.auth-field>input,.auth-password-field input{border:1px solid #c8d3dc;border-radius:4px;background:#fff;color:#263746}
-.auth-field>input:focus,.auth-password-field input:focus{border-color:#0f6cbf;box-shadow:0 0 0 2px #0f6cbf20}
-.auth-submit,.auth-submit:hover:not(:disabled){background:#0f6cbf;border-color:#0f6cbf;color:#fff;box-shadow:none;border-radius:4px}
-.auth-switch button{color:#0f6cbf}
-.auth-brand-lockup{margin-bottom:0}
