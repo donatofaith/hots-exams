@@ -243,7 +243,8 @@ function App() {
     const resultSummary=results?.summary||{};
     const awaitingMarking=Number(resultSummary.awaitingMarking||0);
     const readyForReview=Number(resultSummary.readyForReview||0);
-    const unreviewedFlags=invigilationEvents.filter((event:any)=>!event.reviewedAt&&["warning","critical"].includes(String(event.severity||"").toLowerCase()));
+    const activeIds=new Set(activeCandidates.map(candidate=>candidate.id));
+    const unreviewedFlags=invigilationEvents.filter((event:any)=>activeIds.has(event.attemptId)&&!event.reviewedAt&&["warning","critical"].includes(String(event.severity||"").toLowerCase()));
     const recentEvents=invigilationEvents.slice(0,3);
     const featuredCourses=[...courses].sort((a,b)=>b.questions-a.questions).slice(0,4);
     const dateLabel=new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Lagos"}).format(new Date());
@@ -397,7 +398,7 @@ function App() {
       try{await adminRequest("/api/admin/results",{method:"PATCH",body:JSON.stringify({action,attemptId})});await refreshResults();notify(action==="approve"?"Result approved.":"Result released.");}
       catch(error){notify(error instanceof Error?error.message:"Result update failed.");}
     }
-    const exportRows=[["Candidate","Student ID","Examination","Course","Raw score","Final score","Percentage","Status"],...rows.map((r:any)=>[r.candidate,r.studentId,r.examination,r.courseCode,r.rawScore??"",r.finalScore??"",r.percentage==null?"":Number(r.percentage).toFixed(1),r.status])];
+    const exportRows=[["Candidate","Student ID","Examination","Course","Raw score","Final score","Pass mark","Percentage","Outcome","Status"],...rows.map((r:any)=>[r.candidate,r.studentId,r.examination,r.courseName||r.courseCode,r.rawScore??"",r.finalScore??"",r.passScore??"",r.percentage==null?"":Number(r.percentage).toFixed(1),r.passed===true?"Pass":r.passed===false?"Fail":"Pending",r.status])];
     const exportResults=()=>downloadCsv("hots-exam-results.csv",exportRows.map(row=>row.map((value:unknown)=>JSON.stringify(String(value??""))).join(",")).join("\n"));
     return <><Header/><div className="results-actions"><button className="btn btn-secondary" onClick={()=>window.print()}><FileText size={14}/>Print report</button><button className="btn btn-secondary" onClick={exportResults}><Download size={14}/>Download Excel-compatible CSV</button></div><div className="stats-grid">
       <Stat label="Awaiting theory marking" value={String(summary.awaitingMarking??0)} note="Submitted attempts requiring marking" icon={FileText} tone="amber"/>
