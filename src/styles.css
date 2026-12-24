@@ -172,3 +172,37 @@ th{font-size:10px}
 @media(max-width:1100px){.dashboard-date{display:none}.dashboard-candidate{grid-template-columns:38px minmax(0,1fr) minmax(100px,140px)}.dashboard-candidate>.pill{grid-column:2/-1;justify-self:start}}
 @media(max-width:700px){.content{padding:18px 14px 22px}.dashboard-page{gap:15px}.dashboard-hero{padding:23px 19px 19px;border-radius:14px}.dashboard-hero h1{font-size:29px}.dashboard-hero-copy p{font-size:13px}.dashboard-hero-bottom{align-items:flex-start;flex-direction:column}.dashboard-live-indicator{font-size:11px}.dashboard-main-grid,.dashboard-lower-grid{gap:14px}.dashboard-panel{padding:18px 15px}.dashboard-section-heading h2{font-size:16px}.dashboard-section-heading p{font-size:11px}.dashboard-candidate{grid-template-columns:34px minmax(0,1fr) 84px;gap:9px}.dashboard-avatar{width:33px;height:33px}.dashboard-candidate-progress{grid-column:2/3;grid-row:2}.dashboard-candidate>.pill{grid-column:3/4;grid-row:2}.dashboard-schedule-item{grid-template-columns:44px minmax(0,1fr);gap:9px}.dashboard-schedule-item>.pill{grid-column:2;justify-self:start}.dashboard-schedule-details>small{white-space:normal;flex-wrap:wrap}.dashboard-course-row{grid-template-columns:34px minmax(0,1fr) 66px 30px;gap:8px}.dashboard-course-icon{width:32px;height:32px}.dashboard-footer-note{align-items:flex-start;font-size:10px}.dashboard-updated{white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){.dashboard-loading span{animation:none}.dashboard-attention-item{transition:none}}
+
+
+/* Readability pass for dense operational pages and data tables. */
+.top-admin b{font-size:12px}.top-admin small{font-size:10px}
+.environment{font-size:10px}
+.session-metrics strong{font-size:24px}.session-metrics span{font-size:11px}
+.session-foot{font-size:11px}
+.link-button{font-size:11.5px}
+.table-progress>b{font-size:10px}
+.upcoming>div:nth-child(2)>b{font-size:11.5px}
+.upcoming span,.upcoming>div:nth-child(2)>small{font-size:10px}
+.date-box b{font-size:17px}.date-box small{font-size:9px}
+.bank-row b{font-size:11px}.bank-row span{font-size:10px}.bank-row>strong{font-size:11px}
+.quick-actions b{font-size:11.5px}.quick-actions small{font-size:10px}
+.qa{width:34px;height:34px}
+.event-row b{font-size:11px}.event-row small,.event-row time{font-size:10px}
+.connection{font-size:10.5px}
+.event-badge{font-size:9.5px}
+.integrity>b{font-size:30px}.integrity>span{font-size:11px}
+.integrity-row{font-size:10.5px}
+.setting-row b{font-size:11px}.setting-row small{font-size:10px}.setting-row>strong{font-size:10.5px}
+.empty{font-size:11px}.empty b{font-size:13px}
+.helper,.field-note{font-size:11px;line-height:1.6}
+.form-grid label small,.toggle-row small{font-size:11px}
+.toggle-row b{font-size:12px}
+.modal-title small{font-size:9px}
+.difficulty{font-size:10px}
+.course-foot{font-size:11px}
+.question-cell>b{font-size:12px;line-height:1.55}
+.question-cell small{font-size:10px}
+.preview-note strong{font-size:12px}.preview-note span{font-size:11px}
+.default-banner b,.monitor-banner b{font-size:11.5px}
+.default-banner span,.monitor-banner span{font-size:11px}
+.monitor-banner em{font-size:9px}
