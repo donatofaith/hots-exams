@@ -13,7 +13,7 @@ export default async function handler(req:any,res:any){
     `,
     sql`
      SELECT a.id,p.full_name AS candidate,p.student_number AS "studentId",e.title AS examination,e.pass_score AS "passScore",
-      c.code AS "courseCode",a.raw_score AS "rawScore",a.final_score AS "finalScore",
+      c.title AS "courseName",c.code AS "courseCode",a.raw_score AS "rawScore",a.final_score AS "finalScore",
       a.total_score AS "totalScore",a.percentage,(a.final_score>=e.pass_score) AS passed,a.status::text AS status,rr.status AS "reviewStatus",
       rr.manual_marks AS "manualMarks"
      FROM exam_attempts a JOIN app_users p ON p.auth_user_id=a.student_id
@@ -24,7 +24,7 @@ export default async function handler(req:any,res:any){
     `,
     sql`
      SELECT a.id AS "attemptId",aa.question_id AS "questionId",p.full_name AS candidate,
-      p.student_number AS "studentId",e.title AS examination,c.code AS "courseCode",
+      p.student_number AS "studentId",e.title AS examination,c.title AS "courseName",c.code AS "courseCode",
       q.prompt,q.question_type::text AS "questionType",aa.response_payload AS response,
       aq.marks_available AS "marksAvailable",aa.marker_feedback AS feedback
      FROM attempt_answers aa
