@@ -35,3 +35,12 @@
   .auth-card{padding:27px 22px;border-radius:23px}
   .auth-institution{margin-bottom:27px}
 }
+
+.auth-product-name{
+  color:#697d16;
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.11em;
+  text-transform:uppercase;
+  line-height:1.2;
+}
