@@ -12,9 +12,9 @@ export default async function handler(req:any,res:any){
      FROM exam_attempts
     `,
     sql`
-     SELECT a.id,p.full_name AS candidate,p.student_number AS "studentId",e.title AS examination,
+     SELECT a.id,p.full_name AS candidate,p.student_number AS "studentId",e.title AS examination,e.pass_score AS "passScore",
       c.code AS "courseCode",a.raw_score AS "rawScore",a.final_score AS "finalScore",
-      a.total_score AS "totalScore",a.percentage,a.status::text AS status,rr.status AS "reviewStatus",
+      a.total_score AS "totalScore",a.percentage,(a.final_score>=e.pass_score) AS passed,a.status::text AS status,rr.status AS "reviewStatus",
       rr.manual_marks AS "manualMarks"
      FROM exam_attempts a JOIN app_users p ON p.auth_user_id=a.student_id
      JOIN exams e ON e.id=a.exam_id JOIN courses c ON c.id=e.course_id
