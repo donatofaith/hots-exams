@@ -123,3 +123,41 @@ body{font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:14px;background:#f4
 .modal-title h2{font-size:21px}
 .modal-title small,.eyebrow{font-size:10px}
 .helper{display:none}
+
+
+/* Moodle-inspired academic workspace: quiet surfaces, blue navigation and readable scale. */
+:root{--navy:#fff;--ink:#263746;--muted:#667887;--line:#dce3e8;--blue:#0f6cbf;--green:#357a63;background:#f5f7f9;color:#263746}
+.sidebar{background:#fff;color:#263746;border-right:1px solid #dce3e8;box-shadow:none}
+.brand b{color:#263746}.brand small{color:#718391}
+.brand-mark{background:#0f6cbf;box-shadow:none;border-radius:7px}
+.workspace{border-color:#dce3e8;background:#f5f7f9}
+.workspace>span{background:#e5f1fa;color:#0f6cbf}
+.workspace b{color:#263746}.workspace small{color:#718391}
+.nav-caption{color:#748592}.nav-item{color:#465966;font-size:13px;height:42px;border-radius:4px}
+.nav-item>svg{color:#718391}.nav-item:hover{background:#eef5fb;color:#0f6cbf}
+.nav-item.active{background:#e8f2fa;color:#0f6cbf;box-shadow:inset 3px 0 #0f6cbf}
+.nav-item.active>svg{color:#0f6cbf}
+.sidebar-security{background:#f5f7f9;border-color:#dce3e8;color:#357a63}
+.sidebar-security b{color:#263746}.sidebar-security small{color:#667887}
+.admin-profile{border-color:#dce3e8}.admin-profile b{color:#263746}.admin-profile small{color:#718391}
+.main{background:#f5f7f9}.topbar{border-color:#dce3e8;box-shadow:none}
+.content{padding:30px 34px 24px}
+.page-heading h1{font-size:28px;color:#263746;letter-spacing:-.5px}
+.page-heading p{font-size:14px;color:#667887}
+.eyebrow{font-size:11px;letter-spacing:1px;color:#667887}
+.btn{font-size:13px;border-radius:4px;min-height:38px}
+.btn-primary{background:#0f6cbf;border-color:#0f6cbf;box-shadow:none}
+.btn-primary:hover{background:#0b579a;border-color:#0b579a}
+.panel,.stat,.course-card{border-radius:5px;box-shadow:none;border-color:#dce3e8}
+.panel{padding:20px}.panel-heading h2{font-size:15px}.panel-heading p{font-size:12px}
+.stat{padding:17px}.stat-head{font-size:12px}.stat>strong{font-size:27px}.stat>small{font-size:11px}
+td{font-size:12px;padding:12px 10px}td>b{font-size:12px}td small{font-size:10px}
+th{font-size:10px}
+.search,.filter{height:39px;border-radius:4px}.search input,.filter select{font-size:12px}
+.toolbar-count{font-size:12px}
+.course-card{padding:18px}.course-card-head>span{background:#e8f2fa;color:#0f6cbf}
+.course-card h3{font-size:16px}.course-stats b{font-size:13px}.course-stats small{font-size:10px}
+.pill{font-size:10px}.empty{font-size:12px}.empty b{font-size:14px}
+.helper{font-size:11px}
+.modal{border-radius:5px}.modal-title h2{font-size:20px}
+@media(max-width:760px){.content{padding:20px 15px}.sidebar{box-shadow:0 8px 28px #152c4020}}
