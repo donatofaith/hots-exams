@@ -4,7 +4,7 @@ export default async function handler(req:any,res:any){
   const admin=await requireAdmin(req),sql=database();
   if(req.method==="GET"){
    const rows=await sql`
-    SELECT e.id,e.title,c.code AS course,e.opens_at AS opens,e.closes_at AS closes,
+    SELECT e.id,e.title,c.title AS course,e.opens_at AS opens,e.closes_at AS closes,
       e.duration_seconds/60 AS duration,e.questions_per_attempt AS count,e.total_score AS total,
       e.score_mode::text AS "scoreMode",e.status::text AS status,e.max_attempts AS "maxAttempts",
       e.randomise_questions AS randomise,e.shuffle_options AS shuffle,e.published_at AS "publishedAt",
@@ -36,7 +36,7 @@ export default async function handler(req:any,res:any){
     sql` INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(${admin.id}::uuid,'exam.created','exam',${id}::uuid,${JSON.stringify({title,courseCode:code,count,total,passScore,scoreMode,backtracking,showResultImmediately})}::jsonb) `
    ]);
    const [created]=await sql`
-    SELECT e.id,e.title,c.code AS course,e.opens_at AS opens,e.closes_at AS closes,e.duration_seconds/60 AS duration,e.questions_per_attempt AS count,e.total_score AS total,e.score_mode::text AS "scoreMode",e.status::text AS status,e.max_attempts AS "maxAttempts",e.randomise_questions AS randomise,e.shuffle_options AS shuffle
+    SELECT e.id,e.title,c.title AS course,e.opens_at AS opens,e.closes_at AS closes,e.duration_seconds/60 AS duration,e.questions_per_attempt AS count,e.total_score AS total,e.score_mode::text AS "scoreMode",e.status::text AS status,e.max_attempts AS "maxAttempts",e.randomise_questions AS randomise,e.shuffle_options AS shuffle
     FROM exams e JOIN courses c ON c.id=e.course_id WHERE e.id=${id}::uuid
    `;
    return res.status(201).json({data:created});
