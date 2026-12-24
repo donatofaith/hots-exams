@@ -182,7 +182,8 @@ export default function AuthScreen() {
       storageSet(SUCCESS_EMAIL_KEY, email.trim());
       storageRemove(PENDING_EMAIL_KEY);
       setSuccessEmail(email.trim());
-      await authClient.signOut().catch(() => undefined);
+      const currentSession = await authClient.getSession();
+      if (currentSession.data?.session) await authClient.signOut().catch(() => undefined);
       setStep("success");
       setCode("");
       setNotice("");
@@ -239,8 +240,11 @@ export default function AuthScreen() {
     setBusy(true);
     setError("");
     try {
-      const result = await authClient.signOut();
-      if (result.error) throw result.error;
+      const currentSession = await authClient.getSession();
+      if (currentSession.data?.session) {
+        const result = await authClient.signOut();
+        if (result.error) throw result.error;
+      }
       storageRemove(FLOW_KEY);
       storageRemove(PENDING_EMAIL_KEY);
       storageRemove(SUCCESS_EMAIL_KEY);
