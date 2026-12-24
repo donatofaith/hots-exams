@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
+import { adminRequest } from "./api";
 import {
   Activity, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen,
   CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3,
@@ -86,11 +87,43 @@ function Progress({value}:{value:number}) {
 }
 function App() {
   const [page,setPage]=useState<Page>("overview");
-  const [courses,setCourses]=useState(courseSeed);
-  const [questions,setQuestions]=useState(questionSeed);
-  const [exams,setExams]=useState(examSeed);
-  const [candidates]=useState(candidateSeed);
-  const [students,setStudents]=useState(studentSeed);
+  const [courses,setCourses]=useState<Course[]>([]);
+  const [questions,setQuestions]=useState<Question[]>([]);
+  const [exams,setExams]=useState<Exam[]>([]);
+  const [candidates,setCandidates]=useState<Candidate[]>([]);
+  const [students,setStudents]=useState<typeof studentSeed>([]);
+  const [dashboard,setDashboard]=useState<any>(null);
+  const [results,setResults]=useState<any>(null);
+  const [dataLoading,setDataLoading]=useState(true);
+  const [dataError,setDataError]=useState("");
+
+  useEffect(()=>{
+    let active=true;
+    async function load(){
+      setDataLoading(true);setDataError("");
+      try{
+        const [courseData,questionData,examData,studentData,monitorData,dashboardData,resultData]=await Promise.all([
+          adminRequest<{data:any[]}>("/api/admin/courses"),
+          adminRequest<{data:any[]}>("/api/admin/questions"),
+          adminRequest<{data:any[]}>("/api/admin/exams"),
+          adminRequest<{data:any[]}>("/api/admin/students"),
+          adminRequest<{data:any[];events:any[]}>("/api/admin/monitoring"),
+          adminRequest<{data:any}>("/api/admin/dashboard"),
+          adminRequest<{data:any}>("/api/admin/results")
+        ]);
+        if(!active)return;
+        setCourses(courseData.data.map(c=>({id:c.id,code:c.code,name:c.name,department:c.department||"General",questions:Number(c.questions||0),students:Number(c.students||0)})));
+        setQuestions(questionData.data.map(q=>({id:q.id,course:q.courseCode,topic:q.topic,prompt:q.prompt,type:({single_choice:"Multiple choice",multiple_select:"Multiple select",true_false:"True / false",short_answer:"Short answer",essay:"Essay"} as Record<string,string>)[q.questionType]||q.questionType,marks:Number(q.marks),difficulty:String(q.difficulty||"medium").replace(/^./,v=>v.toUpperCase())})));
+        setExams(examData.data.map(e=>({id:e.id,title:e.title,course:e.course,opens:e.opens||"",closes:e.closes||"",duration:Number(e.duration||0),count:Number(e.count||0),total:Number(e.total||0),scoreMode:e.scoreMode,status:String(e.status||"draft").replace(/^./,v=>v.toUpperCase())})));
+        setStudents(studentData.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
+        setCandidates(monitorData.data.map((p:any)=>({id:p.id,name:p.name,reg:p.registrationNumber,answered:Number(p.answered||0),total:Number(p.total||0),progress:Number(p.progress||0),elapsed:new Date((Number(p.elapsedSeconds)||0)*1000).toISOString().slice(11,19),connection:p.connection,saved:p.lastSavedAt?new Date(p.lastSavedAt).toLocaleTimeString():"—",events:Number(p.flags||0),status:String(p.status||"").replace(/^./,v=>v.toUpperCase())})));
+        setDashboard(dashboardData.data);setResults(resultData.data);
+      }catch(error){if(active)setDataError(error instanceof Error?error.message:"Could not load examination records.");}
+      finally{if(active)setDataLoading(false);}
+    }
+    load();
+    return ()=>{active=false;};
+  },[]);
   const [search,setSearch]=useState("");
   const [courseFilter,setCourseFilter]=useState("All courses");
   const [modal,setModal]=useState<"course"|"question"|"exam"|"student"|"candidate"|null>(null);
