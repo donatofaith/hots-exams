@@ -4,7 +4,7 @@ function normalise(value:unknown){
  const item=value as Record<string,unknown>;
  const name=stringValue(item.name,"Student name",180),studentNumber=stringValue(item.studentNumber??item.studentId??item.student_id,"Student number",64).toUpperCase();
  const email=stringValue(item.email,"Email",254).toLowerCase();
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))throw new ApiError(400,"Invalid email for "+studentNumber+".");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,"Invalid email for "+studentNumber+".");
  return {name,studentNumber,email};
 }
 export default async function handler(req:any,res:any){
