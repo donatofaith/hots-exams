@@ -108,3 +108,23 @@
  .auth-card,.auth-card.glass-surface{padding:30px 22px}
  .auth-field>input,.auth-password-field input{height:52px;font-size:14px}
 }
+
+
+/* Authentication alignment — centre the actual controls, not only their labels. */
+.auth-shell,.auth-layout{width:100%;min-height:100svh}
+.auth-layout{display:flex!important;align-items:center!important;justify-content:center!important;margin-inline:auto!important}
+.auth-card,.auth-card.glass-surface{margin-inline:auto!important}
+.auth-form{display:grid!important;justify-items:center!important;align-items:center!important;width:100%!important}
+.auth-field{display:grid!important;grid-template-columns:1fr!important;justify-items:center!important;align-items:center!important;width:100%!important;text-align:center!important}
+.auth-field>span,.auth-field>label{display:block!important;width:100%!important;text-align:center!important}
+.auth-field>input,.auth-password-field{display:block!important;width:100%!important;max-width:100%!important;margin-inline:auto!important}
+.auth-password-field{position:relative!important}
+.auth-password-field input{display:block!important;width:100%!important;text-align:center!important;padding-inline:46px!important}
+.auth-field>input{text-align:center!important;padding-inline:16px!important}
+.auth-field>input::placeholder,.auth-password-field input::placeholder{text-align:center!important}
+.auth-field-hint{text-align:center!important;width:100%!important}
+.auth-submit{width:100%!important;justify-content:center!important}
+.auth-switch{justify-content:center!important;text-align:center!important}
+.auth-intro,.auth-institution,.auth-success-panel{text-align:center!important;justify-items:center!important}
+.auth-code-label{justify-content:center!important}
+.auth-code-hint{text-align:center!important}
