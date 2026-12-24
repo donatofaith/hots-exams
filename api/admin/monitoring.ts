@@ -31,7 +31,7 @@ export default async function handler(req:any,res:any){
    const answered=Number(row.answered),total=Number(row.total),progress=total?Math.round(answered/total*100):0;
    const elapsedSeconds=Math.max(0,Math.floor((now-new Date(row.startedAt).getTime())/1000));
    const lastActivitySeconds=Math.max(0,Math.floor((now-new Date(row.lastActivityAt).getTime())/1000));
-   const connection=row.status==="in_progress"&&lastActivitySeconds<=90?"Strong":row.status==="in_progress"&&lastActivitySeconds<=240?"Weak":"Offline";
+   const connection=row.status==="in_progress"&&lastActivitySeconds<=90?"Strong":row.status==="in_progress"&&lastActivitySeconds<=240?"Weak":row.status==="in_progress"?"Offline":"—";
    return {...row,answered,total,progress,elapsedSeconds,lastActivitySeconds,connection,flags:Number(row.flags),status:row.status.replaceAll("_"," ")};
   });
   return res.status(200).json({data,events});
