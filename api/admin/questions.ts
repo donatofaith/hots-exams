@@ -1,4 +1,4 @@
-import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin";
+import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin.js";
 const types:Record<string,string>={"Multiple choice":"single_choice","Multiple select":"multiple_select","True / false":"true_false","Short answer":"short_answer","Essay":"essay",single_choice:"single_choice",multiple_select:"multiple_select",true_false:"true_false",short_answer:"short_answer",essay:"essay"};
 function normalise(value:unknown) {
  if(!value||typeof value!=="object"||Array.isArray(value))throw new ApiError(400,"Each question must be an object.");
