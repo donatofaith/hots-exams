@@ -275,9 +275,16 @@ export default function AuthScreen() {
     <main className="auth-shell">
       <div className="auth-layout">
         <section className="auth-card glass-surface" aria-labelledby="auth-title">
-          <div className="auth-institution">
-            <img src="/hots-logo.jpg" alt="HOTS logo" />
-            <div className="auth-product-name">HOTS Exam Desk</div>
+          <div className="auth-institution" aria-label="HOTS Exam Desk">
+            <img src="/hots-logo.jpg" alt="" />
+            <div className="auth-brand-lockup">
+              <span className="auth-brand-mark">H</span>
+              <div className="auth-brand-copy">
+                <strong>HOTS</strong>
+                <b>EXAM DESK</b>
+                <small>ONLINE EXAMINATION PLATFORM</small>
+              </div>
+            </div>
           </div>
 
           <div className="auth-intro">
