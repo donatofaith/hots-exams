@@ -1,4 +1,4 @@
-import { database,requireAdmin,sendError,sendMethodNotAllowed } from "../../server/admin";
+import { database,requireAdmin,sendError,sendMethodNotAllowed } from "../../server/admin.js";
 export default async function handler(req:any,res:any){
  try{
   await requireAdmin(req);if(req.method!=="GET")return sendMethodNotAllowed(res,["GET"]);
