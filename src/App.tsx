@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
 import {
   Activity, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen,
   CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3,
@@ -78,7 +78,7 @@ function parseCsv(text:string):string[][] {
   }
   row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
 }
-function Pill({children,tone="neutral"}:{children:React.ReactNode;tone?:string}) {
+function Pill({children,tone="neutral"}:{children:ReactNode;tone?:string}) {
   return <span className={"pill pill-"+tone}><i/>{children}</span>;
 }
 function Progress({value}:{value:number}) {
