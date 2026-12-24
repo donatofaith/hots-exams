@@ -151,7 +151,7 @@ function App() {
     try{
       await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({name:String(d.get("name")),studentNumber,email})});
       const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
-      setStudents(refreshed.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
+      setStudents(refreshed.data.map(p=>({recordId:p.id,name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
       setModal(null);notify("Student record saved. Login access is a separate provisioning step.");
     }catch(error){notify(error instanceof Error?error.message:"Student record could not be saved.");}
   }
@@ -188,7 +188,7 @@ function App() {
     try{
       if(additions.length)await adminRequest("/api/admin/students",{method:"POST",body:JSON.stringify({students:additions})});
       const refreshed=await adminRequest<{data:any[]}>("/api/admin/students");
-      setStudents(refreshed.data.map(p=>({name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
+      setStudents(refreshed.data.map(p=>({recordId:p.id,name:p.name,id:p.studentId,email:p.email,courses:Number(p.courses||0),status:String(p.status||"pending").replace(/^./,v=>v.toUpperCase())})));
       notify(additions.length+" student record(s) saved.");
     }catch(error){notify(error instanceof Error?error.message:"Student import failed.");}
     event.target.value="";
