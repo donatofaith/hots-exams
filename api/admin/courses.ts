@@ -13,9 +13,9 @@ export default async function handler(req:any,res:any) {
   }
   if(req.method==="POST") {
    const body=parseBody(req), id=crypto.randomUUID();
-   const code=stringValue(body.code,"Course code",24).toUpperCase();
+   const code="CRS-"+crypto.randomUUID().slice(0,8).toUpperCase();
    const name=stringValue(body.name,"Course name",180);
-   const department=typeof body.department==="string"?body.department.trim().slice(0,120):null;
+   const department=null;
    const description=typeof body.description==="string"?body.description.trim().slice(0,2000):null;
    await sql.transaction([
     sql` INSERT INTO courses (id,code,title,department,description,created_by) VALUES (${id}::uuid,${code},${name},${department},${description},${admin.id}::uuid) `,
