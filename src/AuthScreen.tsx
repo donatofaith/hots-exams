@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, MailCheck, ShieldCh
 import { authClient } from "./auth-client";
 
 type AuthMode = "signIn" | "signUp";
-type AuthStep = "auth" | "verify" | "success";
+type AuthStep = "auth" | "requestVerification" | "verify" | "success";
 
 function messageFrom(cause: unknown, fallback: string) {
   if (cause instanceof Error && cause.message) return cause.message;
@@ -78,6 +78,29 @@ export default function AuthScreen() {
       }
     } catch (cause) {
       setError(messageFrom(cause, "We couldn't complete that request. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requestVerification(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const result = await authClient.emailOtp.sendVerificationOtp({
+        email: email.trim(),
+        type: "email-verification",
+      });
+      if (result.error) throw result.error;
+      setCode("");
+      startResendCooldown();
+      setStep("verify");
+      setNotice("A fresh verification code has been sent. Check your inbox and spam folder.");
+    } catch (cause) {
+      setError(messageFrom(cause, "We couldn't send a verification code. Check the email address and try again."));
     } finally {
       setBusy(false);
     }
@@ -166,6 +189,7 @@ export default function AuthScreen() {
     setNotice("Your email is verified. Sign in to open the HOTS administrator workspace.");
   }
 
+  const isRequestVerification = step === "requestVerification";
   const isVerification = step === "verify";
   const isSuccess = step === "success";
 
@@ -211,14 +235,16 @@ export default function AuthScreen() {
 
           <div className="auth-intro">
             <h2 id="auth-title">
-              {isSuccess ? "Email verified." : isVerification ? "Check your inbox." : mode === "signIn" ? "Welcome back." : "Create your account."}
+              {isSuccess ? "Email verified." : isVerification ? "Check your inbox." : isRequestVerification ? "Verify your account." : mode === "signIn" ? "Welcome back." : "Create your account."}
             </h2>
             <p>
               {isSuccess
                 ? "Your email address is confirmed. Your account is ready for secure sign-in."
                 : isVerification
                   ? <>We sent a six-digit verification code to <strong>{email}</strong>. Enter it below to finish setting up your account.</>
-                  : mode === "signIn"
+                  : isRequestVerification
+                    ? "Enter the email address you registered with. We'll send a fresh verification code."
+                    : mode === "signIn"
                     ? "Sign in to manage examinations, question banks and live sessions."
                     : "Create the administrator account for your examination workspace."}
             </p>
@@ -234,7 +260,7 @@ export default function AuthScreen() {
               </button>
             </div>
           ) : (
-            <form className="auth-form" onSubmit={isVerification ? verify : submit}>
+            <form className="auth-form" onSubmit={isVerification ? verify : isRequestVerification ? requestVerification : submit}>
               {isVerification ? (
                 <>
                   <div className="auth-code-label"><label htmlFor="verification-digit-0">Verification code</label><span>6 digits</span></div>
@@ -259,6 +285,11 @@ export default function AuthScreen() {
                   </div>
                   <p className="auth-code-hint">The code expires for security. Use the newest email if you requested another one.</p>
                 </>
+              ) : isRequestVerification ? (
+                <label className="auth-field">
+                  <span>Email address</span>
+                  <input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required maxLength={320} />
+                </label>
               ) : (
                 <>
                   {mode === "signUp" && (
@@ -297,7 +328,7 @@ export default function AuthScreen() {
               {notice && <div className="auth-alert auth-alert-notice" role="status">{notice}</div>}
 
               <button className="auth-submit" type="submit" disabled={busy || (isVerification && code.length !== 6)}>
-                {busy ? "Please wait…" : isVerification ? "Verify email" : mode === "signIn" ? "Sign in to admin" : "Create account"}
+                {busy ? "Please wait…" : isVerification ? "Verify email" : isRequestVerification ? "Send verification code" : mode === "signIn" ? "Sign in to admin" : "Create account"}
                 {!busy && <ArrowRight size={17} />}
               </button>
             </form>
@@ -311,14 +342,17 @@ export default function AuthScreen() {
                   <button type="button" disabled={busy || resendSeconds > 0} onClick={resendCode}>
                     {resendSeconds > 0 ? "Resend in " + Math.floor(resendSeconds / 60) + ":" + String(resendSeconds % 60).padStart(2, "0") : "Resend code"}
                   </button>
-                  <button type="button" className="auth-secondary-link" disabled={busy} onClick={() => { setStep("auth"); setMode("signUp"); setCode(""); setError(""); setNotice(""); }}>Change email</button>
+                  <button type="button" className="auth-secondary-link" disabled={busy} onClick={() => { setStep("requestVerification"); setCode(""); setError(""); setNotice(""); }}>Use another email</button>
                 </>
+              ) : isRequestVerification ? (
+                <button type="button" onClick={() => { setStep("auth"); setMode("signIn"); setError(""); setNotice(""); }}>Back to sign in</button>
               ) : (
                 <>
                   <span>{mode === "signIn" ? "Setting up the administrator account?" : "Already have an account?"}</span>
                   <button type="button" onClick={() => { setMode(mode === "signIn" ? "signUp" : "signIn"); setError(""); setNotice(""); }}>
                     {mode === "signIn" ? "Create account" : "Sign in"}
                   </button>
+                  {mode === "signIn" && <button type="button" className="auth-secondary-link" onClick={() => { setStep("requestVerification"); setError(""); setNotice(""); }}>Verify an existing account</button>}
                 </>
               )}
             </div>
