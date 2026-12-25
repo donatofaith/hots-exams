@@ -8,6 +8,8 @@ Online exams for Heaven-Oriented Theological Seminary. Students take exams on th
 
 **Admin** adds a course and its questions, then sets an exam: date, start time, minutes, number of questions, and how long to stay open for late students (15 minutes unless changed). Each exam is for one school (Certificate, Diploma or Bachelor) or for all schools, and only those students see it. Schools can sit different exams at the same time.
 
+**Questions from Word:** in Questions, choose a `.docx` file. The app reads the questions, options and answers in the browser (`src/admin/word.ts`), shows them for checking, and adds them only after the admin confirms. Pictures are not read.
+
 **Time rules**
 - Each student gets the full minutes from when they tap Start, but never past the closing time.
 - Closing time = start time + minutes + late time. A 60-minute exam at 10:00 closes at 11:15.
