@@ -33,41 +33,63 @@ async function verifiedPayload(request: RequestLike): Promise<JWTPayload> {
     throw new ApiError(401, "Your session is invalid or expired. Sign in again.");
   }
 }
-export async function requireAdmin(request: RequestLike) {
+export type Account = { id:string; email:string; name:string; role:"admin"|"student" };
+
+// Works out who is signed in. A verified person who registers for the first time becomes a student;
+// the role always comes from the database, never from the browser.
+export async function requireAccount(request: RequestLike): Promise<Account> {
   const payload = await verifiedPayload(request);
   const userId = String(payload.sub);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) throw new ApiError(401, "Invalid user identity.");
   const sql = database();
-  const users = await sql`
-    SELECT id, name, email, "emailVerified" FROM neon_auth."user"
-    WHERE id = ${userId}::uuid LIMIT 1
-  `;
-  const user = users[0] as { id:string; name:string; email:string; emailVerified:boolean } | undefined;
+  const load = async () => (await sql`
+    SELECT u.name,u.email,u."emailVerified",p.role::text AS role,p.account_status::text AS account_status,p.full_name
+    FROM neon_auth."user" u LEFT JOIN app_users p ON p.auth_user_id=u.id
+    WHERE u.id=${userId}::uuid LIMIT 1
+  `)[0] as { name:string; email:string; emailVerified:boolean; role:string|null; account_status:string|null; full_name:string|null } | undefined;
+  let user = await load();
   if (!user) throw new ApiError(401, "The authenticated user no longer exists.");
-  let profiles = await sql`
-    SELECT role::text AS role, account_status::text AS account_status
-    FROM app_users WHERE auth_user_id = ${userId}::uuid LIMIT 1
-  `;
-
-  // The first administrator is bootstrapped only from one email-verified allowlisted identity.
-  const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-  if (!profiles.length && user.emailVerified && bootstrapEmail && user.email.toLowerCase() === bootstrapEmail) {
-    const count = await sql` SELECT count(*)::int AS count FROM app_users WHERE role='admin' AND account_status='active' `;
-    if (Number(count[0]?.count ?? 0) === 0) {
-      await sql`
-        INSERT INTO app_users (auth_user_id, role, full_name, account_status)
-        VALUES (${userId}::uuid, 'admin', ${user.name || user.email.split("@")[0]}, 'active')
-        ON CONFLICT (auth_user_id) DO NOTHING
-      `;
-      profiles = await sql`
-        SELECT role::text AS role, account_status::text AS account_status
-        FROM app_users WHERE auth_user_id = ${userId}::uuid LIMIT 1
-      `;
-    }
+  if (!user.emailVerified) throw new ApiError(403, "Confirm your email address first.");
+  if (!user.role) {
+    // The first administrator is bootstrapped only from one email-verified allowlisted identity.
+    const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+    const isBootstrap = Boolean(bootstrapEmail) && user.email.toLowerCase() === bootstrapEmail;
+    const name = user.name?.trim() || user.email.split("@")[0];
+    await sql`
+      INSERT INTO app_users (auth_user_id,role,full_name,account_status)
+      SELECT ${userId}::uuid,
+        CASE WHEN ${isBootstrap} AND NOT EXISTS(SELECT 1 FROM app_users WHERE role='admin' AND account_status='active')
+          THEN 'admin' ELSE 'student' END::hots_user_role,
+        ${name.slice(0,180)},'active'
+      ON CONFLICT (auth_user_id) DO NOTHING
+    `;
+    user = await load();
   }
-  const profile = profiles[0] as { role:string; account_status:string } | undefined;
-  if (!profile || profile.role !== "admin" || profile.account_status !== "active") throw new ApiError(403, "This account does not have administrator access.");
-  return { id:userId, email:user.email, name:user.name || user.email };
+  if (!user?.role || user.account_status !== "active") throw new ApiError(403, "This account has been removed. Speak to the seminary if this is a mistake.");
+  return { id:userId, email:user.email, name:user.full_name || user.name || user.email, role:user.role==="admin"?"admin":"student" };
+}
+export async function requireAdmin(request: RequestLike) {
+  const account = await requireAccount(request);
+  if (account.role !== "admin") throw new ApiError(403, "This account does not have administrator access.");
+  return account;
+}
+export async function requireStudent(request: RequestLike) {
+  const account = await requireAccount(request);
+  if (account.role !== "student") throw new ApiError(403, "Sign in with a student account to take an exam.");
+  return account;
+}
+export function uuidValue(value:unknown,label:string) {
+  const text=stringValue(value,label,64);
+  if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)) throw new ApiError(400,label+" is not valid.");
+  return text;
+}
+// Exam times are Lagos times. A time without a zone would otherwise be read as UTC and open an hour late.
+export function lagosDate(value:unknown,label:string) {
+  let text=stringValue(value,label,40);
+  if(!/(Z|[+-]\d{2}:?\d{2})$/i.test(text)) text+=(text.length===16?":00":"")+"+01:00";
+  const date=new Date(text);
+  if(Number.isNaN(date.getTime())) throw new ApiError(400,label+" is not a valid date and time.");
+  return date;
 }
 export function parseBody(request: { body?: unknown }): Record<string,unknown> {
   if (request.body && typeof request.body === "object" && !Array.isArray(request.body)) return request.body as Record<string,unknown>;
@@ -78,6 +100,7 @@ export function parseBody(request: { body?: unknown }): Record<string,unknown> {
   throw new ApiError(400,"A JSON request body is required.");
 }
 export function sendError(res:any,error:unknown) {
+  if(!(error instanceof ApiError))console.error(error);
   const failure=error instanceof ApiError?error:new ApiError(500,"The request could not be completed.");
   return res.status(failure.status).json({error:failure.message});
 }

@@ -1,399 +1,147 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "./auth-client";
 
-type AuthMode = "signIn" | "signUp";
-type AuthStep = "auth" | "verify" | "success";
+type Step = "signUp" | "signIn" | "verify" | "forgot" | "reset";
+const KEY = "hots.pending-email";
+const remember = (email: string) => { try { email ? sessionStorage.setItem(KEY, email) : sessionStorage.removeItem(KEY); } catch { /* Works without storage. */ } };
+const remembered = () => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 
-const FLOW_KEY = "hots.auth-flow";
-const PENDING_EMAIL_KEY = "hots.pending-email";
-const SUCCESS_EMAIL_KEY = "hots.success-email";
-
-function storageGet(key: string) {
-  try { return window.sessionStorage.getItem(key) ?? ""; } catch { return ""; }
+type Failure = { code?: string; message?: string; status?: number };
+const matches = (cause: unknown, pattern: RegExp) => {
+  const e = (cause ?? {}) as Failure;
+  return pattern.test((e.code ?? "") + " " + (e.message ?? ""));
+};
+function explain(cause: unknown) {
+  if (matches(cause, /invalid.?email.?or.?password|invalid.?credential|user.?not.?found/i)) return "That email and password don’t match. Check them and try again.";
+  if (matches(cause, /expired/i)) return "That code has expired. Ask for a new one.";
+  if (matches(cause, /invalid.?otp|too.?many.?attempts/i)) return "That code isn’t right. Use the newest email, or ask for a new code.";
+  if (matches(cause, /failed to fetch|network|load failed/i)) return "No network. Check your connection and try again.";
+  if (matches(cause, /rate|too many/i)) return "Too many tries. Wait a minute, then try again.";
+  return (cause as Failure)?.message || "That didn’t work. Try again.";
 }
-function storageSet(key: string, value: string) {
-  try { window.sessionStorage.setItem(key, value); } catch { /* Keep the current screen usable when storage is unavailable. */ }
-}
-function storageRemove(key: string) {
-  try { window.sessionStorage.removeItem(key); } catch { /* No-op. */ }
-}
-function initialStep(): AuthStep {
-  const flow = storageGet(FLOW_KEY);
-  return flow === "success" ? "success" : flow === "verify" ? "verify" : "auth";
-}
-function initialEmail() {
-  return storageGet(PENDING_EMAIL_KEY) || storageGet(SUCCESS_EMAIL_KEY);
-}
-function messageFrom(cause: unknown, fallback: string) {
-  if (cause instanceof Error && cause.message) return cause.message;
-  if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") return cause.message;
-  return fallback;
-}
-function isExistingAccountError(cause: unknown) {
-  if (!cause || typeof cause !== "object") return false;
-  const candidate = cause as { code?: unknown; message?: unknown };
-  const code = typeof candidate.code === "string" ? candidate.code.toLowerCase() : "";
-  const message = typeof candidate.message === "string" ? candidate.message.toLowerCase() : "";
-  return ["user_already_exists", "email_already_exists", "account_already_exists"].includes(code)
-    || /email (is )?already (registered|in use|exists)|user already exists|account already exists|duplicate email/.test(message);
+async function run<T extends { error?: unknown }>(work: Promise<T>) {
+  const result = await work;
+  if (result.error) throw result.error;
+  return result;
 }
 
-export default function AuthScreen() {
-  const [mode, setMode] = useState<AuthMode>(() => initialStep() === "success" ? "signUp" : "signIn");
-  const [step, setStep] = useState<AuthStep>(initialStep);
+export default function AuthScreen({ pendingEmail, onReady }: { pendingEmail: string; onReady: () => void }) {
+  const waiting = pendingEmail || remembered();
+  const [step, setStep] = useState<Step>(waiting ? "verify" : "signUp");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState(initialEmail);
-  const [successEmail, setSuccessEmail] = useState(() => storageGet(SUCCESS_EMAIL_KEY));
+  const [email, setEmail] = useState(waiting);
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [code, setCode] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [resendAt, setResendAt] = useState(0);
-  const [clock, setClock] = useState(Date.now());
-  const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
-  const session = authClient.useSession();
-  const resendSeconds = Math.max(0, Math.ceil((resendAt - clock) / 1000));
-  const isVerification = step === "verify";
-  const isSuccess = step === "success";
+  const [wait, setWait] = useState(0);
 
-  // Recover the exact signup step after a refresh. A verified session created
-  // during OTP verification is held on the success screen until the user
-  // explicitly chooses Continue to sign in.
+  useEffect(() => { if (pendingEmail) { setEmail(pendingEmail); setStep("verify"); } }, [pendingEmail]);
   useEffect(() => {
-    const user = session.data?.user;
-    if (!user?.email) return;
+    if (!wait) return;
+    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
 
-    setEmail(user.email);
-    if (user.emailVerified === true && storageGet(FLOW_KEY) === "verify") {
-      storageSet(FLOW_KEY, "success");
-      storageSet(SUCCESS_EMAIL_KEY, user.email);
-      storageRemove(PENDING_EMAIL_KEY);
-      setSuccessEmail(user.email);
-      setStep("success");
-      setMode("signUp");
-    } else if (user.emailVerified !== true) {
-      storageSet(FLOW_KEY, "verify");
-      storageSet(PENDING_EMAIL_KEY, user.email);
-      setStep("verify");
-      setMode("signUp");
+  const address = email.trim().toLowerCase();
+  const go = (next: Step, message = "") => { setStep(next); setCode(""); setError(""); setNotice(message); };
+  const attempt = async (work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try { await work(); } catch (cause) { setError(explain(cause)); } finally { setBusy(false); }
+  };
+  const sendCode = (type: "email-verification" | "forget-password") => run(authClient.emailOtp.sendVerificationOtp({ email: address, type }));
+  const toVerify = (message: string) => { remember(address); setWait(60); go("verify", message); };
+  const enter = () => { remember(""); onReady(); };
+
+  const logIn = async () => {
+    try { await run(authClient.signIn.email({ email: address, password })); }
+    catch (cause) {
+      if (!matches(cause, /not.?verified/i)) throw cause;
+      await sendCode("email-verification");
+      return toVerify("Confirm your email first. We’ve sent you a new code.");
     }
-  }, [session.data?.user?.id, session.data?.user?.email, session.data?.user?.emailVerified]);
+    enter();
+  };
 
-  useEffect(() => {
-    if (!resendAt) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [resendAt]);
-
-  function startResendCooldown() {
-    const now = Date.now();
-    setClock(now);
-    setResendAt(now + 60_000);
-  }
-
-  function showVerification(emailAddress: string, confirmation: string) {
-    storageSet(FLOW_KEY, "verify");
-    storageSet(PENDING_EMAIL_KEY, emailAddress);
-    storageRemove(SUCCESS_EMAIL_KEY);
-    setEmail(emailAddress);
-    setCode("");
-    setSuccessEmail("");
-    setStep("verify");
-    setMode("signUp");
-    startResendCooldown();
-    setNotice(confirmation);
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-
-    try {
-      if (mode === "signUp") {
-        const normalizedEmail = email.trim().toLowerCase();
-        storageSet(FLOW_KEY, "verify");
-        storageSet(PENDING_EMAIL_KEY, normalizedEmail);
-
-        const result = await authClient.signUp.email({
-          email: normalizedEmail,
-          password,
-          name: name.trim(),
-        });
-
-        if (result.error) {
-          // The first setup attempt may already have created this address
-          // before the browser left the signup screen. Continue the same
-          // Create account → Verify code journey by sending a fresh OTP.
-          if (!isExistingAccountError(result.error)) throw result.error;
-          const resend = await authClient.emailOtp.sendVerificationOtp({
-            email: normalizedEmail,
-            type: "email-verification",
-          });
-          if (resend.error) throw resend.error;
-          showVerification(normalizedEmail, "Your account is already set up. We’ve sent a fresh verification code to continue.");
-        } else {
-          showVerification(normalizedEmail, "Your verification code is on its way. Check your inbox and spam folder.");
+    void attempt(async () => {
+      if (step === "signUp") {
+        try { await run(authClient.signUp.email({ email: address, password, name: name.trim().replace(/\s+/g, " ") })); }
+        catch (cause) {
+          if (!matches(cause, /already|exists/i)) throw cause;
+          return go("signIn", "You already have an account with this email. Log in instead.");
         }
+        toVerify("");
+      } else if (step === "signIn") await logIn();
+      else if (step === "verify") {
+        await run(authClient.emailOtp.verifyEmail({ email: address, otp: code }));
+        const session = await authClient.getSession();
+        if (session.data?.user?.emailVerified) return enter();
+        remember("");
+        if (password) return logIn();
+        go("signIn", "Your email is confirmed. Log in to continue.");
+      } else if (step === "forgot") {
+        await sendCode("forget-password");
+        setPassword(""); setWait(60); go("reset");
       } else {
-        const result = await authClient.signIn.email({ email: email.trim(), password });
-        if (result.error) throw result.error;
-        storageRemove(FLOW_KEY);
-        storageRemove(PENDING_EMAIL_KEY);
-        storageRemove(SUCCESS_EMAIL_KEY);
-        window.location.reload();
+        await run(authClient.emailOtp.resetPassword({ email: address, otp: code, password }));
+        await logIn();
       }
-    } catch (cause) {
-      if (mode === "signUp" && storageGet(FLOW_KEY) === "verify") {
-        storageRemove(FLOW_KEY);
-        storageRemove(PENDING_EMAIL_KEY);
-      }
-      setError(messageFrom(cause, "We couldn’t complete that request. Please try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
+  };
+  const resend = () => attempt(async () => {
+    await sendCode(step === "reset" ? "forget-password" : "email-verification");
+    setWait(60); setNotice("We’ve sent a new code. Use the newest email.");
+  });
+  const restart = async () => { remember(""); if (pendingEmail) { await authClient.signOut().catch(() => undefined); return onReady(); } go("signUp"); };
 
-  async function verify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (code.length !== 6) {
-      setError("Enter all six digits from your email.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const result = await authClient.emailOtp.verifyEmail({
-        email: email.trim(),
-        otp: code,
-      });
-      if (result.error) throw result.error;
-
-      // Set this before sign-out so Root never replaces the confirmation step
-      // with the protected admin workspace if verification creates a session.
-      storageSet(FLOW_KEY, "success");
-      storageSet(SUCCESS_EMAIL_KEY, email.trim());
-      storageRemove(PENDING_EMAIL_KEY);
-      setSuccessEmail(email.trim());
-      const currentSession = await authClient.getSession();
-      if (currentSession.data?.session) await authClient.signOut().catch(() => undefined);
-      setStep("success");
-      setCode("");
-      setNotice("");
-    } catch (cause) {
-      setError(messageFrom(cause, "That code couldn’t be verified. Check it and try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function resendCode() {
-    if (busy || resendSeconds > 0) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const result = await authClient.emailOtp.sendVerificationOtp({
-        email: email.trim(),
-        type: "email-verification",
-      });
-      if (result.error) throw result.error;
-      startResendCooldown();
-      setNotice("A fresh verification code has been sent. Use the newest email.");
-    } catch (cause) {
-      setError(messageFrom(cause, "We couldn’t resend the code. Please try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function updateCode(index: number, value: string) {
-    const digits = value.replace(/\\D/g, "");
-    if (digits.length > 1) {
-      const next = digits.slice(0, 6);
-      setCode(next);
-      codeInputs.current[Math.min(next.length, 5)]?.focus();
-      return;
-    }
-    const next = code.split("");
-    next[index] = digits.slice(-1);
-    const updated = next.join("").slice(0, 6);
-    setCode(updated);
-    if (digits && index < 5) codeInputs.current[index + 1]?.focus();
-  }
-
-  function handleCodeKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Backspace" && !code[index] && index > 0) codeInputs.current[index - 1]?.focus();
-    if (event.key === "ArrowLeft" && index > 0) codeInputs.current[index - 1]?.focus();
-    if (event.key === "ArrowRight" && index < 5) codeInputs.current[index + 1]?.focus();
-  }
-
-  async function continueToSignIn() {
-    setBusy(true);
-    setError("");
-    try {
-      const currentSession = await authClient.getSession();
-      if (currentSession.data?.session) {
-        const result = await authClient.signOut();
-        if (result.error) throw result.error;
-      }
-      storageRemove(FLOW_KEY);
-      storageRemove(PENDING_EMAIL_KEY);
-      storageRemove(SUCCESS_EMAIL_KEY);
-      setEmail(successEmail || email);
-      setPassword("");
-      setCode("");
-      setStep("auth");
-      setMode("signIn");
-      setNotice("Your email is verified. Sign in to continue to the HOTS administrator workspace.");
-    } catch (cause) {
-      setError(messageFrom(cause, "Your email is verified, but we couldn’t finish signing out. Please try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function backToAccountDetails() {
-    storageRemove(FLOW_KEY);
-    storageRemove(PENDING_EMAIL_KEY);
-    setStep("auth");
-    setMode("signUp");
-    setCode("");
-    setError("");
-    setNotice("");
-  }
+  const text = {
+    signUp: ["Create your account", "You only do this once. Use your name as it should appear on your result.", "Create account"],
+    signIn: ["Welcome back", "Log in to see your exam.", "Log in"],
+    verify: ["Check your email", "", "Confirm email"],
+    forgot: ["Reset your password", "We’ll send a code to your email.", "Send code"],
+    reset: ["Choose a new password", "", "Save and log in"],
+  }[step];
+  const withCode = step === "verify" || step === "reset";
 
   return (
-    <main className="auth-shell">
-      <div className="auth-layout">
-        <section className="auth-card glass-surface" aria-labelledby="auth-title">
-          <div className="auth-institution">
-            <img src="/hots-logo.jpg" alt="HOTS logo" />
-            <div className="auth-product-name">HOTS Exam Desk</div>
-          </div>
-
-          <div className="auth-intro">
-            <h2 id="auth-title">{isSuccess ? "Email verified." : isVerification ? "Check your inbox." : mode === "signIn" ? "Welcome back." : "Create your account."}</h2>
-            {(isSuccess || isVerification) && (
-              <p>
-                {isSuccess
-                  ? <>Your email address <strong>{successEmail || email}</strong> is confirmed.</>
-                  : <>Enter the six-digit verification code sent to <strong>{email}</strong>.</>}
-              </p>
-            )}
-          </div>
-
-          {isSuccess ? (
-            <div className="auth-success-panel" role="status">
-              <div className="auth-success-icon"><MailCheck size={25} /></div>
-              <b>Your email is confirmed</b>
-              <span>That’s it. Your account is verified. Continue to sign in.</span>
-              {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
-              <button className="auth-submit" type="button" onClick={() => void continueToSignIn()} disabled={busy}>
-                {busy ? "Please wait…" : "Continue to login"} <ArrowRight size={17} />
-              </button>
-            </div>
-          ) : (
-            <form className="auth-form" onSubmit={isVerification ? verify : submit}>
-              {isVerification ? (
-                <>
-                  <div className="auth-code-label"><label htmlFor="verification-digit-0">Verification code</label><span>6 digits</span></div>
-                  <div className="auth-code-grid" role="group" aria-label="Six-digit verification code">
-                    {Array.from({ length: 6 }, (_, index) => (
-                      <input
-                        key={index}
-                        ref={(node) => { codeInputs.current[index] = node; }}
-                        id={index === 0 ? "verification-digit-0" : undefined}
-                        aria-label={"Verification digit " + (index + 1)}
-                        inputMode="numeric"
-                        autoComplete={index === 0 ? "one-time-code" : "off"}
-                        pattern="[0-9]*"
-                        maxLength={6}
-                        value={code[index] ?? ""}
-                        onChange={(event) => updateCode(index, event.target.value)}
-                        onKeyDown={(event) => handleCodeKeyDown(index, event)}
-                        onFocus={(event) => event.currentTarget.select()}
-                      />
-                    ))}
-                  </div>
-                  <p className="auth-code-hint">Enter the six-digit code from your latest email.</p>
-                </>
-              ) : (
-                <>
-                  {mode === "signUp" && (
-                    <label className="auth-field">
-                      <span>Full name</span>
-                      <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter your full name" required minLength={2} maxLength={100} />
-                    </label>
-                  )}
-                  <label className="auth-field">
-                    <span>Email address</span>
-                    <input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required maxLength={320} />
-                  </label>
-                  <label className="auth-field">
-                    <span>Password</span>
-                    <div className="auth-password-field">
-                      <input
-                        autoComplete={mode === "signIn" ? "current-password" : "new-password"}
-                        type={showPassword ? "text" : "password"}
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        placeholder={mode === "signUp" ? "Create a password" : "Enter your password"}
-                        required
-                        minLength={8}
-                        maxLength={128}
-                      />
-                      <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>
-                        {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                      </button>
-                    </div>
-                    {mode === "signUp" && <small className="auth-field-hint">Use at least 8 characters.</small>}
-                  </label>
-                </>
-              )}
-
-              {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
-              {notice && <div className="auth-alert auth-alert-notice" role="status">{notice}</div>}
-
-              <button className="auth-submit" type="submit" disabled={busy || (isVerification && code.length !== 6)}>
-                {busy ? "Please wait…" : isVerification ? "Verify email" : mode === "signIn" ? "Sign in to admin" : "Create account"}
-                {!busy && <ArrowRight size={17} />}
-              </button>
-            </form>
-          )}
-
-          {!isSuccess && (
-            <div className="auth-switch">
-              {isVerification ? (
-                <>
-                  <span>Didn't receive the email?</span>
-                  <button type="button" disabled={busy || resendSeconds > 0} onClick={resendCode}>
-                    {resendSeconds > 0 ? "Resend in " + Math.floor(resendSeconds / 60) + ":" + String(resendSeconds % 60).padStart(2, "0") : "Resend code"}
-                  </button>
-                  <button type="button" className="auth-secondary-link" disabled={busy} onClick={backToAccountDetails}>Back to account details</button>
-                </>
-              ) : (
-                <>
-                  <span>{mode === "signIn" ? "New to HOTS Exam Desk?" : "Already have an account?"}</span>
-                  <button type="button" onClick={() => { setMode(mode === "signIn" ? "signUp" : "signIn"); setError(""); setNotice(""); }}>
-                    {mode === "signIn" ? "Create account" : "Sign in"}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-        </section>
-      </div>
-
+    <main className="auth">
+      <header className="auth-top">
+        <img src="/hots-logo.jpg" alt="" />
+        <div><b>HOTS Exam Desk</b><span>Heaven-Oriented Theological Seminary</span></div>
+      </header>
+      <section className="auth-sheet"><div className="auth-inner">
+        <h1>{text[0]}</h1>
+        <p>{withCode ? <>Enter the 6-digit code we sent to <b className="break">{email}</b>. Check your spam folder too.</> : text[1]}</p>
+        <form onSubmit={submit}>
+          {step === "signUp" && <label className="field">Full name
+            <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grace Adeyemi" required minLength={2} maxLength={100} /></label>}
+          {!withCode && <label className="field">Email
+            <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" required maxLength={254} /></label>}
+          {withCode && <label className="field">Code
+            <input className="code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" required pattern="\d{6}" title="The 6 digits from your email" /></label>}
+          {(step === "signUp" || step === "signIn" || step === "reset") && <div className="field">
+            <label htmlFor="password">{step === "reset" ? "New password" : "Password"}</label>
+            <div className="password">
+              <input id="password" type={show ? "text" : "password"} autoComplete={step === "signIn" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={step === "signIn" ? "Your password" : "At least 8 characters"} required minLength={8} maxLength={128} />
+              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"}>{show ? "Hide" : "Show"}</button>
+            </div></div>}
+          {error && <div className="alert bad" role="alert">{error}</div>}
+          {notice && <div className="alert" role="status">{notice}</div>}
+          <button className="btn navy big" disabled={busy}>{busy ? "Please wait…" : text[2]}</button>
+        </form>
+        <div className="auth-links">
+          {withCode && <button className="link" disabled={busy || wait > 0} onClick={resend}>{wait > 0 ? "Send a new code in " + wait + "s" : "Send a new code"}</button>}
+          {step === "verify" && <button className="link" onClick={restart}>Use a different email</button>}
+          {step === "signUp" && <button className="link" onClick={() => go("signIn")}>I already have an account</button>}
+          {step === "signIn" && <><button className="link" onClick={() => go("forgot")}>I forgot my password</button><button className="link" onClick={() => go("signUp")}>I need to create an account</button></>}
+          {(step === "forgot" || step === "reset") && <button className="link" onClick={() => go("signIn")}>Back to log in</button>}
+        </div>
+      </div></section>
     </main>
   );
 }

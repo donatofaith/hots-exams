@@ -1,60 +1,52 @@
-import { useEffect, useState } from "react";
-import App from "./App";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AuthScreen from "./AuthScreen";
+import StudentApp from "./student/StudentApp";
 import { authClient } from "./auth-client";
-import { adminRequest } from "./api";
+import { messageOf, request, RequestError } from "./api";
 
-const AUTH_FLOW_KEY = "hots.auth-flow";
+const AdminApp = lazy(() => import("./admin/AdminApp"));
+type Me = { role: "admin" | "student"; name: string };
 
-function isAccountSetupInProgress() {
-  try {
-    const flow = window.sessionStorage.getItem(AUTH_FLOW_KEY);
-    return flow === "verify" || flow === "success";
-  } catch {
-    return false;
-  }
+export async function logOut() {
+  await authClient.signOut().catch(() => undefined);
+  window.location.reload();
+}
+
+export function Notice({ title, text, action, label }: { title: string; text?: string; action?: () => void; label?: string }) {
+  return <main className="night"><div className="night-body"><section className="arch">
+    <img className="crest" src="/hots-logo.jpg" alt="Heaven-Oriented Theological Seminary crest" />
+    <h1>{title}</h1>{text && <p>{text}</p>}
+    {action && <button className="btn gold big" onClick={action}>{label}</button>}
+  </section></div></main>;
 }
 
 export default function Root() {
   const session = authClient.useSession();
-  const [authorised, setAuthorised] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [failure, setFailure] = useState("");
   const user = session.data?.user;
-  const emailVerified = user?.emailVerified === true;
+  const signedIn = Boolean(user && user.emailVerified);
+  const [me, setMe] = useState<Me | null>(null);
+  const [failure, setFailure] = useState<{ message: string; retry: boolean } | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    if (session.isPending) return;
-    if (isAccountSetupInProgress() || !user || !emailVerified) {
-      setAuthorised(false);
-      setChecking(false);
-      setFailure("");
-      return;
-    }
+  const load = useCallback(() => {
+    setFailure(null);
+    request<{ data: Me }>("/api/student?view=me").then((r) => setMe(r.data)).catch((error) => {
+      const status = error instanceof RequestError ? error.status : 500;
+      setFailure({ message: messageOf(error), retry: status === 0 || status >= 500 });
+    });
+  }, []);
+  // The login library reports "no user" for a moment whenever it checks again or the network drops.
+  // Once someone is in, or is filling in a form, the screen must not change because of that.
+  const settled = useRef(false);
+  if (!session.isPending) settled.current = true;
+  useEffect(() => { if (signedIn) load(); }, [signedIn, user?.id, load]);
 
-    setChecking(true);
-    adminRequest("/api/admin/session")
-      .then(() => { if (active) { setAuthorised(true); setFailure(""); } })
-      .catch((error: unknown) => {
-        if (active) {
-          setAuthorised(false);
-          setFailure(error instanceof Error ? error.message : "Administrator access could not be verified.");
-        }
-      })
-      .finally(() => { if (active) setChecking(false); });
-
-    return () => { active = false; };
-  }, [session.isPending, user?.id, emailVerified]);
-
-  if (session.isPending) return <main className="auth-shell"><section className="auth-card"><p>Checking your secure session…</p></section></main>;
-
-  // Keep signup and the post-verification confirmation visible even if Neon
-  // briefly creates a verified session. The user must explicitly continue to
-  // login before the protected administrator app can mount.
-  if (isAccountSetupInProgress()) return <AuthScreen />;
-  if (!user || !emailVerified) return <AuthScreen />;
-  if (checking) return <main className="auth-shell"><section className="auth-card"><p>Checking your secure session…</p></section></main>;
-  if (!authorised) return <main className="auth-shell"><section className="auth-card"><h1>Access not available</h1><p>{failure || "This account is not authorised to access the administrator workspace."}</p><button className="auth-submit" onClick={() => authClient.signOut()}>Sign out</button></section></main>;
-  return <App />;
+  if (me) return me.role === "admin"
+    ? <Suspense fallback={<Notice title="Loading…" />}><AdminApp name={me.name} /></Suspense>
+    : <StudentApp />;
+  if (!settled.current && !user) return <Notice title="Loading…" />;
+  if (!signedIn) return <AuthScreen pendingEmail={user && !user.emailVerified ? user.email : ""} onReady={() => window.location.reload()} />;
+  if (failure) return failure.retry
+    ? <Notice title="We couldn’t connect" text={failure.message} action={load} label="Try again" />
+    : <Notice title="You can’t enter" text={failure.message} action={logOut} label="Log out" />;
+  return <Notice title="Loading…" />;
 }

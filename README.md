@@ -1,83 +1,44 @@
 # HOTS Exam Desk
 
-HOTS Exam Desk is a computer-based testing platform with **one administration dashboard**. Live invigilation is a section inside that dashboard, not a separate invigilator dashboard. Students use individual accounts to access examinations assigned to them; student access is an exam-taking route, not a second management dashboard.
+Online exams for Heaven-Oriented Theological Seminary. Students take exams on their phones; one admin area runs everything.
 
-## Current branch: feature/admin-cbt-foundation
+## How it works
 
-This branch replaces the old single-file HTML/localStorage prototype with a React + TypeScript admin workspace.
+**Students** open the link, create an account (name, email, password) and confirm their email with a code. When an exam is set they see a countdown, and Start turns on at the exam time. Answers save as they are picked. If the network drops, answers stay on the phone and are sent when it returns. Scores stay hidden until the admin releases them.
 
-### UI foundation included
-- One admin workspace: Overview, Courses, Question Bank, Examinations, Live Monitoring, Students, Results & Marking, Settings.
-- Integrated invigilator view with candidate progress, elapsed time, connection status, autosave recency and flagged events (illustrative data only).
-- Manual question entry and CSV bulk-import/template interface.
-- Exam builder with defaults of 60 questions and 100 total marks; both are editable for every exam.
-- Normalised scoring mode (raw 45/60 becomes 75/100) and direct scoring mode.
-- Responsive layouts for desktop and mobile.
+**Admin** adds a course and its questions, then sets an exam: date, start time, minutes, number of questions, and how long to stay open for late students (15 minutes unless changed). Every registered student sees it; there is no enrolment.
 
-### Important status
-This is still a UI preview. The UI state in this branch is in memory and uses illustrative sample records. It is not connected to persisted Neon data yet and must not be used for real examinations.
+**Time rules**
+- Each student gets the full minutes from when they tap Start, but never past the closing time.
+- Closing time = start time + minutes + late time. A 60-minute exam at 10:00 closes at 11:15.
+- The admin can add 10 minutes or end the exam early. Anyone still writing is submitted with their saved answers.
+- All times are Lagos time. The server decides the time, not the phone.
 
-## Architecture
-- Frontend: React + TypeScript + Vite.
-- Identity: existing Neon Managed Better Auth in the Neon project.
-- Database: Neon PostgreSQL.
-- Application data access: trusted Vercel server functions using the server-only DATABASE_URL and @neondatabase/serverless.
-- Hosting: Vercel.
-- Database development branch: cbt-development.
-- Git development branch: feature/admin-cbt-foundation.
+**Marking** happens in the database as soon as a paper is submitted. Essays, and short answers that don't match, wait for the admin.
 
-The Neon Data API is intentionally not enabled. New application data access should go through trusted server endpoints. Never expose DATABASE_URL, Postgres passwords or Neon API tokens in browser code or VITE_ variables.
+## Parts
 
-## Database migration
-The initial schema migration is db/migrations/0001_initial.sql. It is designed for the isolated cbt-development branch and includes:
-- app user profiles linked to neon_auth.user
-- courses, enrolments and topics
-- questions, options and a separate answer-key table
-- exam configuration and question selection
-- assigned students, attempts, question snapshots and saved answers
-- invigilation events, result review and audit logs
+| Part | Where |
+|---|---|
+| Student screens | `src/student`, `src/AuthScreen.tsx` |
+| Admin screens | `src/admin` |
+| Student server code | `api/student.ts` |
+| Admin server code | `api/admin/*` |
+| Login checks and roles | `server/admin.ts` |
+| Database | `db/migrations`, run in number order |
 
-Apply only to cbt-development first. Do not apply to the production branch until reviewed and tested.
+React, TypeScript and Vite, hosted on Vercel. Neon Postgres and Neon Auth.
 
-## Examination defaults and scoring
-New exams are prefilled with 60 questions and a total score of 100. Both fields are editable per examination.
+## Before this version goes live
 
-Normalised mode:
-final score = (raw awarded marks / raw available marks) * configured total score
+1. Run `db/migrations/0003_student_exams.sql` on the database. It is safe to run twice. The app needs it.
+2. Set the variables in `.env.example` for the environment you deploy to.
+3. Add the site address to the trusted domains in Neon Auth.
+4. Do a trial exam with a few real phones.
 
-Direct mode:
-the sum of selected question marks must equal the configured total before publishing.
+## Safety rules
 
-The chosen scoring mode and scoring inputs must be snapshotted into the attempt so later edits to an exam cannot alter an existing result.
-
-## Question CSV
-Header:
-course_code,topic,question,type,option_a,option_b,option_c,option_d,correct_answer,marks,difficulty
-
-Supported types in the planned database:
-single_choice, multiple_select, true_false, short_answer, essay
-
-The current import UI is preview-only. The persistent importer still needs strict validation, row-level error reporting, duplicate handling and atomic writes.
-
-## Security and examination integrity
-- Correct answers are stored separately and must never be delivered with student-facing question data.
-- Attempt start time and deadline are assigned by the server.
-- Browser countdown is display-only; changing the device clock must not extend an attempt.
-- Every attempt endpoint must verify the signed-in identity, student role, exam assignment, exam availability, attempt count and deadline.
-- Autosaves must be idempotent and restricted to questions in that attempt.
-- Objective marking runs in trusted server-side code.
-- Theory answers remain pending until manually marked.
-- Every admin action and invigilation event is auditable.
-- Browser focus or network events are signals for review, not proof of misconduct.
-
-## Release checklist
-Before real candidates use the platform:
-1. Integrate Neon Managed Better Auth and protected admin access.
-2. Bootstrap the first admin securely; do not allow public sign-up to self-select an admin role.
-3. Implement persistent CRUD endpoints for courses, question banks, students, exams and assignments.
-4. Implement publish and schedule workflows.
-5. Implement server-authoritative attempts, autosave, submission and automatic objective marking.
-6. Implement manual theory marking, review, approval and result release.
-7. Connect live monitoring to actual attempt/event data.
-8. Test full flows and load test 25–100 simultaneous candidates, including dropped connections and recovery.
-9. Verify all relevant free-plan service quotas before scheduling a real exam.
+- Correct answers live in their own table and are never sent to students.
+- The role (admin or student) comes from the database. Only `BOOTSTRAP_ADMIN_EMAIL` can become the first admin.
+- Never put `DATABASE_URL` in browser code or in a `VITE_` variable.
+- "Left the page" is a sign to look at, not proof of cheating.

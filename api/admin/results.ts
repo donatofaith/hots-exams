@@ -1,8 +1,9 @@
-import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin.js";
+import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue,uuidValue } from "../../server/admin.js";
 export default async function handler(req:any,res:any){
  try{
   const admin=await requireAdmin(req),sql=database();
   if(req.method==="GET"){
+   await sql`SELECT hots_finalize_due()`;
    const [summary,rows,markingQueue]=await Promise.all([
     sql`
      SELECT count(*) FILTER(WHERE status IN ('awaiting_manual_mark','submitted','auto_submitted') AND EXISTS(
@@ -18,7 +19,7 @@ export default async function handler(req:any,res:any){
      SELECT a.id,p.full_name AS candidate,p.student_number AS "studentId",e.title AS examination,e.pass_score AS "passScore",
       c.title AS "courseName",c.code AS "courseCode",a.raw_score AS "rawScore",a.final_score AS "finalScore",
       a.total_score AS "totalScore",a.percentage,(a.final_score>=e.pass_score) AS passed,a.status::text AS status,rr.status AS "reviewStatus",
-      rr.manual_marks AS "manualMarks"
+      rr.manual_marks AS "manualMarks",e.id AS "examId",e.opens_at AS opens,a.submitted_at AS "submittedAt",a.auto_submitted AS "autoSubmitted"
      FROM exam_attempts a JOIN app_users p ON p.auth_user_id=a.student_id
      JOIN exams e ON e.id=a.exam_id JOIN courses c ON c.id=e.course_id
      LEFT JOIN result_reviews rr ON rr.attempt_id=a.id
@@ -46,7 +47,7 @@ export default async function handler(req:any,res:any){
   if(req.method==="PATCH"){
    const body=parseBody(req),action=stringValue(body.action,"Action",24);
    if(action==="mark"){
-    const attemptId=stringValue(body.attemptId,"Attempt ID",64),questionId=stringValue(body.questionId,"Question ID",64);
+    const attemptId=uuidValue(body.attemptId,"Attempt ID"),questionId=uuidValue(body.questionId,"Question ID");
     const marks=numberValue(body.marks,"Awarded marks",0,1000),feedback=typeof body.feedback==="string"?body.feedback.trim().slice(0,2000):null;
     const [target]=await sql`
      SELECT aq.marks_available AS maximum,q.question_type::text AS type,a.status::text AS status
@@ -63,32 +64,25 @@ export default async function handler(req:any,res:any){
      WHERE attempt_id=${attemptId}::uuid AND question_id=${questionId}::uuid RETURNING question_id
     `;
     if(!updated.length)throw new ApiError(404,"The student's response was not found.");
-    const [totals]=await sql`
-     SELECT COALESCE(sum(aa.awarded_marks),0)::numeric AS raw_score,
-      COALESCE(sum(aq.marks_available),0)::numeric AS available_score,
-      count(*) FILTER(WHERE q.question_type IN ('essay','short_answer') AND aa.awarded_marks IS NULL)::int AS unmarked,
-      max(a.total_score)::numeric AS total_score,max(e.score_mode::text) AS score_mode
-     FROM attempt_questions aq JOIN exam_attempts a ON a.id=aq.attempt_id
-     JOIN exams e ON e.id=a.exam_id JOIN questions q ON q.id=aq.question_id
-     LEFT JOIN attempt_answers aa ON aa.attempt_id=aq.attempt_id AND aa.question_id=aq.question_id
-     WHERE aq.attempt_id=${attemptId}::uuid
-    `;
-    const raw=Number(totals.raw_score||0),available=Number(totals.available_score||0),total=Number(totals.total_score||0);
-    const complete=Number(totals.unmarked||0)===0;
-    const finalScore=complete?(totals.score_mode==="direct"?raw:available?raw*total/available:0):null;
-    const percentage=complete&&total?finalScore!/total*100:null;
-    await sql.transaction([
-     sql`UPDATE exam_attempts SET raw_score=${raw},final_score=${finalScore},percentage=${percentage},status=${complete?"marked":"awaiting_manual_mark"}::hots_attempt_status,updated_at=now() WHERE id=${attemptId}::uuid`,
-     sql`INSERT INTO result_reviews(attempt_id,manual_marks,final_score,status,updated_at)
-       VALUES(${attemptId}::uuid,${marks},${finalScore},"awaiting_review",now())
-       ON CONFLICT(attempt_id) DO UPDATE SET manual_marks=COALESCE(result_reviews.manual_marks,0)+EXCLUDED.manual_marks,
-       final_score=EXCLUDED.final_score,status=CASE WHEN EXCLUDED.final_score IS NULL THEN 'awaiting_review' ELSE 'awaiting_review' END,updated_at=now()`
-    ]);
+    await sql`SELECT hots_score_attempt(${attemptId}::uuid)`;
+    const [score]=await sql`SELECT status::text AS status,raw_score AS "rawScore",final_score AS "finalScore",percentage FROM exam_attempts WHERE id=${attemptId}::uuid`;
+    const complete=score.status==="marked";
     await audit(admin.id,"result.response_marked","exam_attempt",attemptId,{questionId,marks,complete});
-    return res.status(200).json({ok:true,complete,rawScore:raw,finalScore,percentage});
+    return res.status(200).json({ok:true,complete,...score});
+   }
+   if(action==="release_exam"){
+    const examId=uuidValue(body.examId,"Exam ID");
+    const [rows]=await sql.transaction([
+     sql`WITH released AS (UPDATE exam_attempts SET status='released' WHERE exam_id=${examId}::uuid AND status IN ('marked','approved') RETURNING id),
+      reviewed AS (UPDATE result_reviews SET status='approved',reviewed_by=${admin.id}::uuid,reviewed_at=now(),updated_at=now() WHERE attempt_id IN (SELECT id FROM released))
+      SELECT count(*)::int AS count FROM released`,
+     sql`INSERT INTO audit_logs(actor_id,action,entity_type,entity_id) VALUES(${admin.id}::uuid,'exam.results_released','exam',${examId}::uuid)`
+    ]);
+    if(!rows[0].count)throw new ApiError(409,"There are no marked results to release yet.");
+    return res.status(200).json({ok:true,released:rows[0].count});
    }
    if(action==="approve"||action==="release"){
-    const attemptId=stringValue(body.attemptId,"Attempt ID",64),note=typeof body.note==="string"?body.note.trim().slice(0,2000):null;
+    const attemptId=uuidValue(body.attemptId,"Attempt ID"),note=typeof body.note==="string"?body.note.trim().slice(0,2000):null;
     const [attempt]=await sql`SELECT status::text AS status FROM exam_attempts WHERE id=${attemptId}::uuid`;
     if(!attempt)throw new ApiError(404,"Examination attempt not found.");
     if(action==="approve"){
@@ -100,7 +94,7 @@ export default async function handler(req:any,res:any){
      await audit(admin.id,"result.approved","exam_attempt",attemptId,{note});
      return res.status(200).json({ok:true,status:"approved"});
     }
-    if(attempt.status!=="approved")throw new ApiError(409,"Approve the result before releasing it.");
+    if(!["marked","approved"].includes(attempt.status))throw new ApiError(409,"This result is not fully marked yet.");
     await sql`UPDATE exam_attempts SET status='released',updated_at=now() WHERE id=${attemptId}::uuid`;
     await audit(admin.id,"result.released","exam_attempt",attemptId,{});
     return res.status(200).json({ok:true,status:"released"});

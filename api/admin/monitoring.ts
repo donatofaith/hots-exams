@@ -3,6 +3,7 @@ export default async function handler(req:any,res:any){
  try{
   await requireAdmin(req);if(req.method!=="GET")return sendMethodNotAllowed(res,["GET"]);
   const sql=database();
+  await sql`SELECT hots_finalize_due()`;
   const [attempts,events]=await Promise.all([
    sql`
     SELECT a.id,a.exam_id AS "examId",e.title AS exam,c.code AS "courseCode",a.student_id AS "studentId",
