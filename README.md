@@ -40,7 +40,7 @@ React, TypeScript and Vite, hosted on Vercel. Neon Postgres and Neon Auth.
 ## Safety rules
 
 - Correct answers live in their own table and are never sent to students.
-- The role (admin or student) comes from the database. Only `BOOTSTRAP_ADMIN_EMAIL` can become the first admin.
+- The role (admin or student) comes from the database. Only `BOOTSTRAP_ADMIN_EMAIL` can become the first admin; admins add others in Settings.
 - Never put `DATABASE_URL` in browser code or in a `VITE_` variable.
 - Leaving the exam page (another app, tab or split screen) warns the student and is shown to the admin with the time away. It can't see a second phone.
 - "Left the page" is a sign to look at, not proof of cheating.
