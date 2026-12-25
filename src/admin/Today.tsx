@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { messageOf, request } from "../api";
-import { clock, countdown, day, plural, syncClock, time, useNow } from "../time";
+import { clock, countdown, left, day, plural, syncClock, time, useNow } from "../time";
 import { Confirm, Empty, Head, Loading, useLoad, type Exam, type Question, type Say } from "./shared";
 
-type Attempt = { id: string; examId: string; name: string; answered: number; total: number; lastActivitySeconds: number; flags: number; status: string };
+type Attempt = { id: string; examId: string; name: string; answered: number; total: number; lastActivitySeconds: number; leftCount: number; leftSeconds: number; away: boolean; status: string };
 const ago = (s: number) => s < 60 ? plural(s, "second") + " ago" : s < 3600 ? plural(Math.floor(s / 60), "minute") + " ago" : plural(Math.floor(s / 3600), "hour") + " ago";
 
 export default function Today({ say }: { say: Say }) {
@@ -39,7 +39,7 @@ export default function Today({ say }: { say: Say }) {
         <h2 className="gap">Students in this exam</h2>
         <p className="muted">{writing} writing, {rows.length - writing} submitted, {Math.max(0, registered - rows.length)} not started</p>
         {rows.length > 0 && <table><thead><tr><th>Name</th><th>Answered</th><th>Last seen</th><th>Left the page</th><th>Status</th></tr></thead>
-          <tbody>{rows.map((a) => { const on = a.status === "in progress", gone = on && a.lastActivitySeconds > 75; return <tr key={a.id}><th scope="row">{a.name}</th><td data-l="Answered">{a.answered} of {a.total}</td><td data-l="Last seen">{on ? ago(a.lastActivitySeconds) : "–"}</td><td data-l="Left the page">{a.flags ? plural(a.flags, "time") : "No"}</td><td data-l="Status" className={gone ? "warn" : ""}>{gone ? "Lost connection" : on ? "Writing" : "Submitted"}</td></tr>; })}</tbody></table>}
+          <tbody>{rows.map((a) => { const on = a.status === "in progress", gone = on && a.lastActivitySeconds > 75; return <tr key={a.id}><th scope="row">{a.name}</th><td data-l="Answered">{a.answered} of {a.total}</td><td data-l="Last seen">{on ? ago(a.lastActivitySeconds) : "–"}</td><td data-l="Left the page" className={a.leftCount ? "warn" : ""}>{left(a.leftCount, a.leftSeconds)}</td><td data-l="Status" className={gone || (on && a.away) ? "warn" : ""}>{on && a.away ? "Away from the page" : gone ? "Lost connection" : on ? "Writing" : "Submitted"}</td></tr>; })}</tbody></table>}
       </section>;
     })}
     {(mark > 0 || ready > 0) && <section><h2>To do</h2><div className="rows">

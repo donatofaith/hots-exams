@@ -36,3 +36,6 @@ export function lagosParts(ms: number) {
 }
 export const fromLagos = (date: string, at: string) => date + "T" + at + ":00+01:00";
 export const plural = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
+export const away = (seconds: number) => seconds < 60 ? plural(seconds, "second") : plural(Math.round(seconds / 60), "minute");
+/** For the admin: "2 times, 3 minutes" */
+export const left = (count: number, seconds: number) => count ? plural(count, "time") + (seconds ? ", " + away(seconds) : "") : "No";

@@ -1,4 +1,4 @@
-import { ApiError,database,parseBody,requireAccount,requireStudent,sendError,sendMethodNotAllowed,uuidValue } from "../server/admin.js";
+import { ApiError,database,numberValue,parseBody,requireAccount,requireStudent,sendError,sendMethodNotAllowed,uuidValue } from "../server/admin.js";
 
 const shuffled=<T,>(items:T[])=>{
  const copy=[...items];
@@ -95,6 +95,9 @@ export default async function handler(req:any,res:any){
     const examId=uuidValue(body.examId,"Exam ID");
     const existing=async()=>(await sql`SELECT id,status::text AS status FROM exam_attempts WHERE exam_id=${examId}::uuid AND student_id=${me}::uuid ORDER BY attempt_number DESC LIMIT 1`)[0];
     const before=await existing();
+    if(before?.status==="in_progress")await sql`
+     UPDATE invigilation_events SET event_metadata=event_metadata||jsonb_build_object('seconds',round(extract(epoch FROM now()-occurred_at)))
+     WHERE attempt_id=${before.id}::uuid AND event_type='left_page' AND NOT event_metadata ? 'seconds'`;
     if(before?.status==="in_progress")return res.status(200).json({data:await attemptPaper(before.id)});
     if(before)throw new ApiError(409,"You have already submitted this exam.");
     const [exam]=await sql`SELECT opens_at,closes_at,status::text AS status,randomise_questions AS randomise,shuffle_options AS shuffle FROM exams WHERE id=${examId}::uuid`;
@@ -131,10 +134,18 @@ export default async function handler(req:any,res:any){
    }
    if(action==="ping"){
     await sql`UPDATE exam_attempts SET last_activity_at=now() WHERE id=${attemptId}::uuid AND student_id=${me}::uuid AND status='in_progress'`;
-    if(body.left===true)await sql`
-     INSERT INTO invigilation_events(attempt_id,event_type,severity,description)
-     SELECT id,'left_page','warning','Left the exam page' FROM exam_attempts WHERE id=${attemptId}::uuid AND student_id=${me}::uuid AND status='in_progress'
-      AND (SELECT count(*) FROM invigilation_events i WHERE i.attempt_id=exam_attempts.id)<200`;
+    // The phone reports leaving at once, then again on return. If the first report was lost, the second one still records it.
+    if(Array.isArray(body.away))for(const item of body.away.slice(0,20)){
+     const eventId=uuidValue(item?.id,"Event ID"),back=item.seconds!==undefined&&item.seconds!==null;
+     const seconds=back?Math.round(numberValue(item.seconds,"Seconds",0,86400)):0,details=JSON.stringify(back?{seconds}:{});
+     await sql`
+      INSERT INTO invigilation_events(id,attempt_id,event_type,severity,description,event_metadata,occurred_at)
+      SELECT ${eventId}::uuid,a.id,'left_page','warning','Left the exam page',${details}::jsonb,GREATEST(now()-${seconds}*interval '1 second',a.started_at)
+      FROM exam_attempts a WHERE a.id=${attemptId}::uuid AND a.student_id=${me}::uuid AND a.status='in_progress'
+       AND (SELECT count(*) FROM invigilation_events i WHERE i.attempt_id=a.id)<500
+      ON CONFLICT(id) DO UPDATE SET event_metadata=invigilation_events.event_metadata||EXCLUDED.event_metadata
+      WHERE invigilation_events.attempt_id=EXCLUDED.attempt_id AND NOT invigilation_events.event_metadata ? 'seconds'`;
+    }
     return res.status(200).json({data:await attemptState(attemptId)});
    }
    if(action==="submit"){

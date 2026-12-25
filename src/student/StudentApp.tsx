@@ -53,6 +53,7 @@ export default function StudentApp() {
 
 function HomeScreen({ home, error, starting, start }: { home: Home; error: string; starting: boolean; start: (e: Exam) => void }) {
   const now = useNow();
+  const [rules, setRules] = useState<Exam | null>(null);
   // The Start button turns on by itself: the state follows the clock between refreshes.
   const exams = home.exams
     .map((e) => e.state === "upcoming" && at(e.opens) <= now ? { ...e, state: "open" as const } : e)
@@ -66,12 +67,24 @@ function HomeScreen({ home, error, starting, start }: { home: Home; error: strin
   const later = exams.filter((e) => e !== main && e.state !== "submitted");
   const past = done.filter((e) => e !== main);
 
+  if (rules) return <main className="night"><div className="night-body"><section className="arch rules">
+    <img className="crest" src="/hots-logo.jpg" alt="" /><h1>Before you start</h1>
+    <ul>
+      <li><b>Do not leave the exam page until you submit.</b> Don’t open another app, tab or message.</li>
+      <li>The seminary sees every time you leave, and for how long.</li>
+      <li>Your time does not stop. When it finishes, your exam is submitted by itself.</li>
+      <li>Put your phone on Do Not Disturb so calls don’t take you away.</li>
+    </ul>
+    {error && <div className="alert bad" role="alert">{error}</div>}
+    <button className="btn gold big" disabled={starting} onClick={() => start(rules)}>{starting ? "Opening…" : "I understand, start"}</button>
+    <button className="link" onClick={() => setRules(null)}>Go back</button>
+  </section></div></main>;
   return <main className="night">
     <header className="night-top"><b>HOTS Exam Desk</b><button className="link light" onClick={logOut}>Log out</button></header>
     <div className="night-body">
       <section className="arch">
         <img className="crest" src="/hots-logo.jpg" alt="Heaven-Oriented Theological Seminary crest" />
-        {main ? <Card exam={main} name={home.name} now={now} starting={starting} start={start} />
+        {main ? <Card exam={main} name={home.name} now={now} starting={starting} start={(e) => e.state === "started" ? start(e) : setRules(e)} />
           : <><h1>{home.name}</h1><p>You have no exam yet. When one is set, it will show here with the time.</p></>}
         {error && <div className="alert bad" role="alert">{error}</div>}
       </section>
@@ -105,5 +118,5 @@ function Card({ exam, name, now, starting, start }: { exam: Exam; name: string; 
 function Hint({ exam, now }: { exam: Exam; now: number }) {
   if (exam.state === "submitted") return null;
   if (exam.state === "upcoming") return <p className="hint">{at(exam.opens) - now > 3_600_000 ? "Log in 10 minutes before the time so you are ready." : "Keep this page open. The Start button turns on by itself when it is time."}</p>;
-  return <p className="hint">Your answers save as you pick them. If your network drops, log in again and continue. Stay on the exam page: the seminary can see when you leave it.</p>;
+  return <p className="hint">Your answers save as you pick them. If your network drops, stay on the page and keep going. Do not leave the exam page until you submit: the seminary can see it.</p>;
 }

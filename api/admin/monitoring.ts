@@ -11,6 +11,9 @@ export default async function handler(req:any,res:any){
      a.started_at AS "startedAt",a.deadline_at AS "deadlineAt",a.last_activity_at AS "lastActivityAt",
      (SELECT count(*)::int FROM attempt_questions aq WHERE aq.attempt_id=a.id) AS total,
      (SELECT count(*)::int FROM attempt_answers aa WHERE aa.attempt_id=a.id) AS answered,
+     (SELECT count(*)::int FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.event_type='left_page') AS "leftCount",
+      (SELECT COALESCE(sum((ie.event_metadata->>'seconds')::numeric),0)::int FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.event_type='left_page') AS "leftSeconds",
+     EXISTS(SELECT 1 FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.event_type='left_page' AND NOT ie.event_metadata ? 'seconds') AS away,
      (SELECT count(*)::int FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.severity IN ('warning','critical') AND ie.reviewed_at IS NULL) AS flags,
      (SELECT max(aa.saved_at) FROM attempt_answers aa WHERE aa.attempt_id=a.id) AS "lastSavedAt"
     FROM exam_attempts a JOIN exams e ON e.id=a.exam_id JOIN courses c ON c.id=e.course_id

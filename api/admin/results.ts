@@ -19,7 +19,9 @@ export default async function handler(req:any,res:any){
      SELECT a.id,p.full_name AS candidate,p.student_number AS "studentId",e.title AS examination,e.pass_score AS "passScore",
       c.title AS "courseName",c.code AS "courseCode",a.raw_score AS "rawScore",a.final_score AS "finalScore",
       a.total_score AS "totalScore",a.percentage,(a.final_score>=e.pass_score) AS passed,a.status::text AS status,rr.status AS "reviewStatus",
-      rr.manual_marks AS "manualMarks",e.id AS "examId",e.opens_at AS opens,a.submitted_at AS "submittedAt",a.auto_submitted AS "autoSubmitted"
+      rr.manual_marks AS "manualMarks",e.id AS "examId",e.opens_at AS opens,a.submitted_at AS "submittedAt",a.auto_submitted AS "autoSubmitted",
+      (SELECT count(*)::int FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.event_type='left_page') AS "leftCount",
+      (SELECT COALESCE(sum((ie.event_metadata->>'seconds')::numeric),0)::int FROM invigilation_events ie WHERE ie.attempt_id=a.id AND ie.event_type='left_page') AS "leftSeconds"
      FROM exam_attempts a JOIN app_users p ON p.auth_user_id=a.student_id
      JOIN exams e ON e.id=a.exam_id JOIN courses c ON c.id=e.course_id
      LEFT JOIN result_reviews rr ON rr.attempt_id=a.id

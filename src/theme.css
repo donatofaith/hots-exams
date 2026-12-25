@@ -69,6 +69,10 @@ input.code{font-size:28px;font-weight:700;letter-spacing:.3em;text-align:center}
 .exam-title,.exam-saved{display:block;font-size:15px}.exam-title{color:#c9d3ec}.exam-saved{font-weight:600;margin-top:2px}
 .exam-clock{text-align:right;flex:none}.exam-clock b{display:block;font-size:30px;line-height:1;font-weight:800}.exam-clock span{font-size:14px;color:#c9d3ec}
 .exam-clock.low{background:var(--gold);color:var(--navy);border-radius:10px;padding:8px 12px}.exam-clock.low span{color:var(--navy)}
+.stay{padding:7px 20px;background:var(--gold);color:var(--navy);font-size:15px;font-weight:700;text-align:center}
+.prompt,.option{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.exam-wait.left{max-width:440px}.exam-wait.left h1{color:var(--red);font-size:30px}
+.rules ul{align-self:stretch;margin:8px 0 0;padding-left:20px;text-align:left;display:grid;gap:10px;font-size:17px}
 .exam-body{flex:1;padding-block:22px;display:flex;flex-direction:column;gap:12px}
 .prompt{font-size:23px;line-height:1.35;font-weight:700;letter-spacing:-.01em;white-space:pre-wrap;margin-bottom:10px}
 .options{display:flex;flex-direction:column;gap:12px}
