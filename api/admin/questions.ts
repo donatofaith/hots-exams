@@ -1,4 +1,4 @@
-import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue } from "../../server/admin.js";
+import { ApiError,audit,database,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue,uuidValue } from "../../server/admin.js";
 const types:Record<string,string>={"Multiple choice":"single_choice","Multiple select":"multiple_select","True / false":"true_false","Short answer":"short_answer","Essay":"essay",single_choice:"single_choice",multiple_select:"multiple_select",true_false:"true_false",short_answer:"short_answer",essay:"essay"};
 function normalise(value:unknown) {
  if(!value||typeof value!=="object"||Array.isArray(value))throw new ApiError(400,"Each question must be an object.");
@@ -67,12 +67,34 @@ export default async function handler(req:any,res:any){
    await sql.transaction(queries);
    return res.status(201).json({data:{created:created.length,ids:created}});
   }
+  if(req.method==="PATCH"){
+   const body=parseBody(req),id=uuidValue(body.id,"Question ID"),item=normalise(body);
+   await sql`SELECT hots_finalize_due()`;
+   const [found]=await sql`
+    SELECT q.course_id,EXISTS(SELECT 1 FROM attempt_questions aq JOIN exam_attempts a ON a.id=aq.attempt_id WHERE aq.question_id=q.id AND a.status='in_progress') AS writing
+    FROM questions q WHERE q.id=${id}::uuid AND q.is_active=true`;
+   if(!found)throw new ApiError(404,"This question no longer exists.");
+   // Changing the answer while someone is writing would mark them against a question they never saw.
+   if(found.writing)throw new ApiError(409,"Students are writing an exam with this question right now. Edit it after they finish.");
+   const queries:any[]=[
+    sql`UPDATE questions SET question_type=${item.questionType}::hots_question_type,prompt=${item.prompt},default_marks=${item.marks} WHERE id=${id}::uuid`,
+    sql`DELETE FROM question_options WHERE question_id=${id}::uuid`
+   ];
+   const options=["single_choice","multiple_select"].includes(item.questionType)?item.options:[];
+   options.forEach((o:any,i:number)=>queries.push(sql`INSERT INTO question_options(question_id,option_key,option_text,sort_order) VALUES(${id}::uuid,${o.key},${o.text},${i})`));
+   queries.push(sql`
+    INSERT INTO question_answer_keys(question_id,answer_payload,marking_notes) VALUES(${id}::uuid,${JSON.stringify(item.answer)}::jsonb,${item.questionType==="essay"?String(item.answer.rubric??""):null})
+    ON CONFLICT(question_id) DO UPDATE SET answer_payload=EXCLUDED.answer_payload,marking_notes=EXCLUDED.marking_notes,updated_at=now()`);
+   queries.push(sql`INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(${admin.id}::uuid,'question.edited','question',${id}::uuid,${JSON.stringify({type:item.questionType})}::jsonb)`);
+   await sql.transaction(queries);
+   return res.status(200).json({ok:true});
+  }
   if(req.method==="DELETE"){
    const id=String(req.query?.id??"");if(!id)throw new ApiError(400,"Question ID is required.");
    const rows=await sql` UPDATE questions SET is_active=false,updated_at=now() WHERE id=${id}::uuid RETURNING id `;
    if(!rows.length)return res.status(404).json({error:"Question not found."});
    await audit(admin.id,"question.archived","question",id);return res.status(200).json({ok:true});
   }
-  return sendMethodNotAllowed(res,["GET","POST","DELETE"]);
+  return sendMethodNotAllowed(res,["GET","POST","PATCH","DELETE"]);
  }catch(error){return sendError(res,error);}
 }
