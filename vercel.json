@@ -1,1 +1,1 @@
-{"buildCommand":"npm run build","outputDirectory":"dist","framework":"vite"}
+{"buildCommand":"npm run build","outputDirectory":"dist","framework":"vite","rewrites":[{"source":"/neon-auth/:path*","destination":"/api/auth?path=:path*"}]}

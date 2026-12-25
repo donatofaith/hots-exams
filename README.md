@@ -24,6 +24,7 @@ Online exams for Heaven-Oriented Theological Seminary. Students take exams on th
 | Admin screens | `src/admin` |
 | Student server code | `api/student.ts` |
 | Admin server code | `api/admin/*` |
+| Login relay, so phones keep the login | `api/auth.ts` |
 | Login checks and roles | `server/admin.ts` |
 | Database | `db/migrations`, run in number order |
 
