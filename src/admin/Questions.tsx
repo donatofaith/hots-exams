@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { messageOf, request } from "../api";
 import { plural } from "../time";
+import { schoolName, schools } from "../schools";
 import { Confirm, download, Empty, Head, Loading, useLoad, type Course, type Question as Ask, type Say } from "./shared";
 
 type Q = { id: string; courseCode: string; prompt: string; questionType: string; marks: string; options: { key: string; text: string }[]; answerPayload: { correctOptionKeys?: string[]; correctValue?: boolean; acceptedAnswers?: string[]; rubric?: string } | null };
@@ -36,9 +37,9 @@ export default function Questions({ say }: { say: Say }) {
   const reload = async () => { await Promise.all([courses.reload(), questions.reload()]); };
 
   async function addCourse(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const name = String(new FormData(event.currentTarget).get("name")).trim();
-    if (active.some((c) => c.name.toLowerCase() === name.toLowerCase())) return say("You already have a course with that name.", true);
-    try { const r = await request<{ data: Course }>("/api/admin/courses", { name }); await reload(); setPicked(r.data.code); setForm(""); say("Course added."); } catch (x) { say(messageOf(x), true); }
+    event.preventDefault(); const d = new FormData(event.currentTarget), name = String(d.get("name")).trim(), school = String(d.get("school"));
+    if (active.some((c) => c.name.toLowerCase() === name.toLowerCase() && (c.school ?? "all") === school)) return say("That school already has a course with that name.", true);
+    try { const r = await request<{ data: Course }>("/api/admin/courses", { name, school }); await reload(); setPicked(r.data.code); setForm(""); say("Course added."); } catch (x) { say(messageOf(x), true); }
   }
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target, chosen = input.files?.[0]; if (!chosen || !course) return;
@@ -64,14 +65,15 @@ export default function Questions({ say }: { say: Say }) {
     });
     if (bad.length) return setProblems(["Nothing was added yet. Fix these and choose the file again:", ...bad.slice(0, 20), ...(bad.length > 20 ? ["and " + (bad.length - 20) + " more"] : [])]);
     if (!good.length) return setProblems(["The file has no questions in it."]);
-    try { await request("/api/admin/questions", { questions: good }); await reload(); say(plural(good.length, "question") + " added to " + course.name + "."); } catch (x) { setProblems([messageOf(x)]); }
+    try { await request("/api/admin/questions", { questions: good }); await reload(); say(plural(good.length, "question") + " added to " + course.name + ", " + schoolName(course.school) + "."); } catch (x) { setProblems([messageOf(x)]); }
   }
 
   return <>
     <Head title="Questions"><button className="btn line" onClick={() => setForm(form === "course" ? "" : "course")}>Add course</button></Head>
-    {form === "course" && <form className="panel inline" onSubmit={addCourse}><label className="field">Course name<input name="name" required maxLength={180} autoFocus placeholder="e.g. New Testament Survey" /></label><button className="btn navy">Save course</button></form>}
+    {form === "course" && <form className="panel inline" onSubmit={addCourse}><label className="field">Course name<input name="name" required maxLength={180} autoFocus placeholder="e.g. New Testament Survey" /></label><label className="field">School<select name="school" required defaultValue=""><option value="" disabled>Choose</option>{schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="all">All schools</option></select></label><button className="btn navy">Save course</button></form>}
     {!course ? form !== "course" && <Empty title="No courses yet">Add a course, then add its questions.</Empty> : <>
-      <div className="chips" role="group" aria-label="Course">{active.map((c) => <button key={c.id} aria-pressed={c === course} onClick={() => { setPicked(c.code); setProblems([]); }}>{c.name} <span>{c.questions}</span></button>)}</div>
+      <div className="chips" role="group" aria-label="Course">{active.map((c) => <button key={c.id} aria-pressed={c === course} onClick={() => { setPicked(c.code); setProblems([]); }}>{c.name} <span>{schoolName(c.school)}, {c.questions}</span></button>)}</div>
+      <label className="field narrow-2">School for {course.name}<select value={course.school ?? "all"} onChange={async (e) => { try { await request("/api/admin/courses", { id: course.id, name: course.name, school: e.target.value }, "PATCH"); await reload(); say("Saved."); } catch (x) { say(messageOf(x), true); } }}>{schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="all">All schools</option></select></label>
       <div className="actions"><button className="btn navy" onClick={() => setForm(form === "question" ? "" : "question")}>Add a question</button><button className="btn line" onClick={() => file.current?.click()}>Add many from a file</button>
         <button className="link" onClick={() => download("hots-questions-template.csv", [columns, ["Who wrote the book of Acts?", "single_choice", "Luke", "Mark", "Paul", "Barnabas", "A", 1], ["Paul was from Tarsus.", "true_false", "", "", "", "", "True", 1]])}>Download the file template</button>
         {list.length > 0 && <button className="link" onClick={() => download("hots-questions.csv", [columns, ...list.map((q) => [q.prompt, q.questionType, ...letters.map((k) => q.options.find((o) => o.key === k)?.text ?? ""), answerOf(q), Number(q.marks)])])}>Download these questions</button>}
@@ -103,7 +105,7 @@ function QuestionForm({ course, say, saved, close }: { course: Course; say: Say;
     } catch (x) { setError(messageOf(x)); } finally { setBusy(false); }
   }
   return <form className="panel stack" onSubmit={save}>
-    <h2>Add a question to {course.name}</h2>
+    <h2>Add a question to {course.name}, {schoolName(course.school)}</h2>
     <label className="field">Kind of question<select value={type} onChange={(e) => { setType(e.target.value); setF({ ...f, right: [] }); }}>{Object.entries(kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     <label className="field">Question<textarea rows={3} required maxLength={10000} value={f.prompt} onChange={(e) => setF({ ...f, prompt: e.target.value })} /></label>
     {choice && <fieldset><legend>Options. Tap the letter of the right answer.</legend>{letters.map((k, i) => { const on = f.right.includes(k); return <div className="opt" key={k}><button type="button" aria-pressed={on} aria-label={"Option " + k + " is right"} onClick={() => setF({ ...f, right: many ? on ? f.right.filter((x) => x !== k) : [...f.right, k] : [k] })}>{k}</button><input aria-label={"Option " + k} maxLength={1000} placeholder={i > 1 ? "Leave empty if not needed" : ""} value={f.options[i]} onChange={(e) => setF({ ...f, options: f.options.map((o, j) => j === i ? e.target.value : o) })} /></div>; })}</fieldset>}

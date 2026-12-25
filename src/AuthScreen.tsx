@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "./auth-client";
+import { schools, type School } from "./schools";
 
 type Step = "signUp" | "signIn" | "verify" | "forgot" | "reset";
 const KEY = "hots.pending-email";
 const remember = (email: string) => { try { email ? sessionStorage.setItem(KEY, email) : sessionStorage.removeItem(KEY); } catch { /* Works without storage. */ } };
 const remembered = () => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
+
+const SCHOOL = "hots.school";
+/** The school picked at sign-up, kept until the first login saves it to the account. */
+export const pickedSchool = (email: string): School | null => { try { const v = JSON.parse(localStorage.getItem(SCHOOL) ?? "null"); return v?.email === email.toLowerCase() ? v.school : null; } catch { return null; } };
+export const forgetSchool = () => { try { localStorage.removeItem(SCHOOL); } catch { /* Nothing to clear. */ } };
+export function SchoolPicker({ value, onPick }: { value: School | ""; onPick: (s: School) => void }) {
+  return <fieldset className="schools"><legend>Your school</legend><div>{schools.map((s) => <button type="button" key={s.id} aria-pressed={value === s.id} onClick={() => onPick(s.id)}>{s.name}</button>)}</div></fieldset>;
+}
 
 type Failure = { code?: string; message?: string; status?: number };
 const matches = (cause: unknown, pattern: RegExp) => {
@@ -32,7 +41,7 @@ export default function AuthScreen({ pendingEmail, onReady }: { pendingEmail: st
   const [email, setEmail] = useState(waiting);
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(""), [school, setSchool] = useState<School | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -68,6 +77,7 @@ export default function AuthScreen({ pendingEmail, onReady }: { pendingEmail: st
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (step === "signUp" && !school) { setNotice(""); return setError("Pick your school: Certificate, Diploma or Bachelor."); }
     void attempt(async () => {
       if (step === "signUp") {
         try { await run(authClient.signUp.email({ email: address, password, name: name.trim().replace(/\s+/g, " ") })); }
@@ -75,6 +85,7 @@ export default function AuthScreen({ pendingEmail, onReady }: { pendingEmail: st
           if (!matches(cause, /already|exists/i)) throw cause;
           return go("signIn", "You already have an account with this email. Log in instead.");
         }
+        try { localStorage.setItem(SCHOOL, JSON.stringify({ email: address, school })); } catch { /* They are asked again after login. */ }
         toVerify("");
       } else if (step === "signIn") await logIn();
       else if (step === "verify") {
@@ -120,6 +131,7 @@ export default function AuthScreen({ pendingEmail, onReady }: { pendingEmail: st
         <form onSubmit={submit}>
           {step === "signUp" && <label className="field">Full name
             <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grace Adeyemi" required minLength={2} maxLength={100} /></label>}
+          {step === "signUp" && <SchoolPicker value={school} onPick={(s) => { setSchool(s); setError(""); }} />}
           {!withCode && <label className="field">Email
             <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" required maxLength={254} /></label>}
           {withCode && <label className="field">Code

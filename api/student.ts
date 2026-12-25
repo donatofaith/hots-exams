@@ -1,4 +1,4 @@
-import { ApiError,database,numberValue,parseBody,requireAccount,requireStudent,sendError,sendMethodNotAllowed,uuidValue } from "../server/admin.js";
+import { ApiError,database,numberValue,parseBody,requireAccount,requireStudent,schoolValue,sendError,sendMethodNotAllowed,uuidValue } from "../server/admin.js";
 
 const shuffled=<T,>(items:T[])=>{
  const copy=[...items];
@@ -24,7 +24,7 @@ export default async function handler(req:any,res:any){
   const sql=database();
   if(req.method==="GET"&&req.query?.view==="me"){
    const account=await requireAccount(req);
-   return res.status(200).json({data:{role:account.role,name:account.name}});
+   return res.status(200).json({data:{role:account.role,name:account.name,school:account.school}});
   }
   const student=await requireStudent(req),me=student.id;
 
@@ -77,7 +77,7 @@ export default async function handler(req:any,res:any){
      CASE WHEN a.status='released' THEN e.pass_score END AS "passMark"
     FROM exams e JOIN courses c ON c.id=e.course_id
     LEFT JOIN LATERAL (SELECT * FROM exam_attempts x WHERE x.exam_id=e.id AND x.student_id=${me}::uuid ORDER BY x.attempt_number DESC LIMIT 1) a ON true
-    WHERE a.id IS NOT NULL OR (e.status IN ('scheduled','published','live') AND e.closes_at>now())
+    WHERE a.id IS NOT NULL OR (e.status IN ('scheduled','published','live') AND e.closes_at>now() AND (e.school IS NULL OR e.school=${student.school}))
     ORDER BY e.opens_at LIMIT 200`;
    const now=Date.now();
    const exams=rows.map((r:any)=>{
@@ -91,6 +91,13 @@ export default async function handler(req:any,res:any){
 
   if(req.method==="POST"){
    const body=parseBody(req),action=String(body.action??"");
+   if(action==="school"){
+    // Chosen once. After that only the admin can change it, so nobody can switch to see another school's exam.
+    const school=schoolValue(body.school);
+    await sql`UPDATE app_users SET school=${school},updated_at=now() WHERE auth_user_id=${me}::uuid AND school IS NULL`;
+    const [row]=await sql`SELECT school FROM app_users WHERE auth_user_id=${me}::uuid`;
+    return res.status(200).json({data:{school:row.school}});
+   }
    if(action==="start"){
     const examId=uuidValue(body.examId,"Exam ID");
     const existing=async()=>(await sql`SELECT id,status::text AS status FROM exam_attempts WHERE exam_id=${examId}::uuid AND student_id=${me}::uuid ORDER BY attempt_number DESC LIMIT 1`)[0];
@@ -100,7 +107,8 @@ export default async function handler(req:any,res:any){
      WHERE attempt_id=${before.id}::uuid AND event_type='left_page' AND NOT event_metadata ? 'seconds'`;
     if(before?.status==="in_progress")return res.status(200).json({data:await attemptPaper(before.id)});
     if(before)throw new ApiError(409,"You have already submitted this exam.");
-    const [exam]=await sql`SELECT opens_at,closes_at,status::text AS status,randomise_questions AS randomise,shuffle_options AS shuffle FROM exams WHERE id=${examId}::uuid`;
+    const [exam]=await sql`SELECT opens_at,closes_at,school,status::text AS status,randomise_questions AS randomise,shuffle_options AS shuffle FROM exams WHERE id=${examId}::uuid`;
+    if(exam?.school&&exam.school!==student.school)throw new ApiError(403,"This exam is for another school.");
     if(!exam||!["scheduled","published","live"].includes(exam.status)||new Date(exam.closes_at).getTime()<=Date.now())throw new ApiError(409,"This exam has closed.");
     if(new Date(exam.opens_at).getTime()>Date.now())throw new ApiError(409,"This exam hasn't opened yet.");
     const bank=await sql`

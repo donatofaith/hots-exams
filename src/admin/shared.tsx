@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { messageOf, request } from "../api";
+import type { School } from "../schools";
 
-export type Course = { id: string; code: string; name: string; questions: number; is_active: boolean };
+export type Course = { id: string; code: string; name: string; questions: number; is_active: boolean; school: School | null };
 export type Exam = {
-  id: string; title: string; course: string; courseCode: string; opens: string | null; closes: string | null; duration: number; count: number; total: number;
+  id: string; title: string; course: string; courseCode: string; school: School | null; opens: string | null; closes: string | null; duration: number; count: number; total: number;
   status: "draft" | "upcoming" | "running" | "ended"; started: number; writing: number;
 };
 export type Say = (message: string, bad?: boolean) => void;

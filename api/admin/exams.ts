@@ -1,4 +1,4 @@
-import { ApiError,audit,database,lagosDate,numberValue,parseBody,requireAdmin,sendError,sendMethodNotAllowed,stringValue,uuidValue } from "../../server/admin.js";
+import { ApiError,audit,database,lagosDate,numberValue,parseBody,requireAdmin,schoolValue,sendError,sendMethodNotAllowed,stringValue,uuidValue } from "../../server/admin.js";
 
 const MINUTE=60_000;
 const whole=(value:unknown,label:string,min:number,max:number)=>{
@@ -27,7 +27,7 @@ export default async function handler(req:any,res:any){
   if(req.method==="GET"){
    await sql`SELECT hots_finalize_due()`;
    const rows=await sql`
-    SELECT e.id,e.title,c.title AS course,c.code AS "courseCode",e.opens_at AS opens,e.closes_at AS closes,
+    SELECT e.id,e.title,e.school,c.title AS course,c.code AS "courseCode",e.opens_at AS opens,e.closes_at AS closes,
       (e.duration_seconds/60)::int AS duration,e.questions_per_attempt AS count,e.total_score AS total,e.pass_score AS "passScore",
       e.score_mode::text AS "scoreMode",
       CASE WHEN e.status IN ('draft','archived') THEN e.status::text
@@ -42,9 +42,10 @@ export default async function handler(req:any,res:any){
   if(req.method==="POST"){
    const body=parseBody(req),id=crypto.randomUUID();
    const [defaults]=await sql`SELECT default_total_score AS total,default_pass_score AS pass,default_score_mode::text AS mode,default_randomise_questions AS randomise,default_shuffle_options AS shuffle FROM platform_settings WHERE id=1`;
-   const code=stringValue(body.courseCode,"Course",24).toUpperCase();
-   const [course]=await sql`SELECT id,title FROM courses WHERE code=${code} AND is_active=true LIMIT 1`;
+   const school=schoolValue(body.school,true),code=stringValue(body.courseCode,"Course",24).toUpperCase();
+   const [course]=await sql`SELECT id,title,school FROM courses WHERE code=${code} AND is_active=true LIMIT 1`;
    if(!course)throw new ApiError(400,"Choose a course.");
+   if(course.school&&course.school!==school)throw new ApiError(400,"That course belongs to another school.");
    const title=typeof body.title==="string"&&body.title.trim()?stringValue(body.title,"Exam name",180):course.title;
    const count=whole(body.count,"Questions",1,500),duration=whole(body.duration,"Minutes",1,600);
    const lateMinutes=whole(body.lateMinutes??15,"Extra time for late students",0,240);
@@ -54,10 +55,10 @@ export default async function handler(req:any,res:any){
    const ids=await pick(course.id,count,mode,total);
    await sql.transaction([
     sql`
-     INSERT INTO exams(id,course_id,title,status,opens_at,closes_at,duration_seconds,questions_per_attempt,total_score,pass_score,score_mode,max_attempts,randomise_questions,shuffle_options,published_at,created_by)
-     VALUES(${id}::uuid,${course.id}::uuid,${title},'published',${opens.toISOString()}::timestamptz,${closes.toISOString()}::timestamptz,${duration*60},${count},${total},${pass},${mode}::hots_score_mode,1,${defaults?.randomise!==false},${defaults?.shuffle!==false},now(),${admin.id}::uuid)
+     INSERT INTO exams(id,course_id,title,school,status,opens_at,closes_at,duration_seconds,questions_per_attempt,total_score,pass_score,score_mode,max_attempts,randomise_questions,shuffle_options,published_at,created_by)
+     VALUES(${id}::uuid,${course.id}::uuid,${title},${school},'published',${opens.toISOString()}::timestamptz,${closes.toISOString()}::timestamptz,${duration*60},${count},${total},${pass},${mode}::hots_score_mode,1,${defaults?.randomise!==false},${defaults?.shuffle!==false},now(),${admin.id}::uuid)
     `,
-    addQuestions(id,ids),log("exam.set",id,{title,count,duration,lateMinutes,opens:opens.toISOString()})
+    addQuestions(id,ids),log("exam.set",id,{title,school,count,duration,lateMinutes,opens:opens.toISOString()})
    ]);
    return res.status(201).json({data:{id}});
   }

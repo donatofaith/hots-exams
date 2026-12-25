@@ -33,7 +33,7 @@ async function verifiedPayload(request: RequestLike): Promise<JWTPayload> {
     throw new ApiError(401, "Your session is invalid or expired. Sign in again.");
   }
 }
-export type Account = { id:string; email:string; name:string; role:"admin"|"student" };
+export type Account = { id:string; email:string; name:string; role:"admin"|"student"; school:string|null };
 
 // Works out who is signed in. A verified person who registers for the first time becomes a student;
 // the role always comes from the database, never from the browser.
@@ -43,10 +43,10 @@ export async function requireAccount(request: RequestLike): Promise<Account> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) throw new ApiError(401, "Invalid user identity.");
   const sql = database();
   const load = async () => (await sql`
-    SELECT u.name,u.email,u."emailVerified",p.role::text AS role,p.account_status::text AS account_status,p.full_name
+    SELECT u.name,u.email,u."emailVerified",p.role::text AS role,p.account_status::text AS account_status,p.full_name,p.school
     FROM neon_auth."user" u LEFT JOIN app_users p ON p.auth_user_id=u.id
     WHERE u.id=${userId}::uuid LIMIT 1
-  `)[0] as { name:string; email:string; emailVerified:boolean; role:string|null; account_status:string|null; full_name:string|null } | undefined;
+  `)[0] as { name:string; email:string; emailVerified:boolean; role:string|null; account_status:string|null; full_name:string|null; school:string|null } | undefined;
   let user = await load();
   if (!user) throw new ApiError(401, "The authenticated user no longer exists.");
   if (!user.emailVerified) throw new ApiError(403, "Confirm your email address first.");
@@ -66,7 +66,7 @@ export async function requireAccount(request: RequestLike): Promise<Account> {
     user = await load();
   }
   if (!user?.role || user.account_status !== "active") throw new ApiError(403, "This account has been removed. Speak to the seminary if this is a mistake.");
-  return { id:userId, email:user.email, name:user.full_name || user.name || user.email, role:user.role==="admin"?"admin":"student" };
+  return { id:userId, email:user.email, name:user.full_name || user.name || user.email, role:user.role==="admin"?"admin":"student", school:user.school };
 }
 export async function requireAdmin(request: RequestLike) {
   const account = await requireAccount(request);
@@ -77,6 +77,13 @@ export async function requireStudent(request: RequestLike) {
   const account = await requireAccount(request);
   if (account.role !== "student") throw new ApiError(403, "Sign in with a student account to take an exam.");
   return account;
+}
+export const SCHOOLS=["certificate","diploma","bachelor"];
+/** One of the three schools, or null when "all" is allowed and chosen. */
+export function schoolValue(value:unknown,allowAll=false):string|null {
+  if(allowAll&&value==="all") return null;
+  if(typeof value!=="string"||!SCHOOLS.includes(value)) throw new ApiError(400,"Choose a school.");
+  return value;
 }
 export function uuidValue(value:unknown,label:string) {
   const text=stringValue(value,label,64);

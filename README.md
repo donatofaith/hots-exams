@@ -4,9 +4,9 @@ Online exams for Heaven-Oriented Theological Seminary. Students take exams on th
 
 ## How it works
 
-**Students** open the link, create an account (name, email, password) and confirm their email with a code. When an exam is set they see a countdown, and Start turns on at the exam time. Answers save as they are picked. If the network drops, answers stay on the phone and are sent when it returns. Scores stay hidden until the admin releases them.
+**Students** open the link, create an account (name, school, email, password) and confirm their email with a code. When an exam is set they see a countdown, and Start turns on at the exam time. Answers save as they are picked. If the network drops, answers stay on the phone and are sent when it returns. Scores stay hidden until the admin releases them.
 
-**Admin** adds a course and its questions, then sets an exam: date, start time, minutes, number of questions, and how long to stay open for late students (15 minutes unless changed). Every registered student sees it; there is no enrolment.
+**Admin** adds a course and its questions, then sets an exam: date, start time, minutes, number of questions, and how long to stay open for late students (15 minutes unless changed). Each exam is for one school (Certificate, Diploma or Bachelor) or for all schools, and only those students see it. Schools can sit different exams at the same time.
 
 **Time rules**
 - Each student gets the full minutes from when they tap Start, but never past the closing time.
@@ -32,7 +32,7 @@ React, TypeScript and Vite, hosted on Vercel. Neon Postgres and Neon Auth.
 
 ## Before this version goes live
 
-1. Run `db/migrations/0003_student_exams.sql` on the database. It is safe to run twice. The app needs it.
+1. Run `0003_student_exams.sql` and `0004_schools.sql` from `db/migrations` on the database. They are safe to run twice. The app needs them.
 2. Set the variables in `.env.example` for the environment you deploy to.
 3. Add the site address to the trusted domains in Neon Auth.
 4. Do a trial exam with a few real phones.
