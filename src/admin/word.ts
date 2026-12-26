@@ -10,7 +10,7 @@ export type Found = {
 };
 type Marks = number; // One bit for each way of marking an answer.
 const BOLD = 1, UNDERLINE = 2, COLOUR = 4, HIGHLIGHT = 8;
-type Auto = { kind: "number" | "letter" | "bullet"; level: number } | null;
+type Auto = { kind: "number" | "letter" | "bullet"; level: number; marks: Marks } | null;
 type Line = { text: string; marks: Marks[]; auto: Auto; picture: boolean };
 const KEYS = "ABCDEFGHIJ";
 
@@ -19,10 +19,11 @@ const kid = (node: Element | undefined, name: string) => node ? kids(node, name)
 const val = (node: Element | undefined) => node?.getAttribute("w:val") ?? node?.getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "val") ?? null;
 const on = (node: Element | undefined) => Boolean(node) && !["0", "false", "none"].includes(val(node) ?? "1");
 
-function runMarks(run: Element): Marks {
+function runMarks(run: Element, named: Map<string, Marks>): Marks {
   const p = kid(run, "rPr"); if (!p) return 0;
+  const style = named.get(val(kid(p, "rStyle")) ?? "") ?? 0, bold = kid(p, "b");
   const colour = (val(kid(p, "color")) ?? "").toLowerCase(), shade = (kid(p, "shd")?.getAttribute("w:fill") ?? "").toLowerCase();
-  return (on(kid(p, "b")) ? BOLD : 0) | (on(kid(p, "u")) ? UNDERLINE : 0)
+  return (bold ? on(bold) ? BOLD : 0 : style & BOLD) | (style & ~BOLD) | (on(kid(p, "u")) ? UNDERLINE : 0)
     | (colour && !["auto", "000000"].includes(colour) ? COLOUR : 0)
     | (on(kid(p, "highlight")) || (shade && !["auto", "ffffff"].includes(shade)) ? HIGHLIGHT : 0);
 }
@@ -41,12 +42,14 @@ function readLines(bytes: Uint8Array): Line[] {
   for (const n of numbering ? [...numbering.getElementsByTagName("w:num")] : []) { const a = abstract.get(val(kid(n, "abstractNumId")) ?? ""); if (a) format.set(n.getAttribute("w:numId") ?? "", a); }
   const styleNum = new Map<string, Element>();
   for (const s of styles ? [...styles.getElementsByTagName("w:style")] : []) { const n = kid(kid(s, "pPr"), "numPr"); if (n) styleNum.set(s.getAttribute("w:styleId") ?? "", n); }
+  const named = new Map<string, Marks>();
+  for (const s of styles ? [...styles.getElementsByTagName("w:style")] : []) if (s.getAttribute("w:type") === "character") named.set(s.getAttribute("w:styleId") ?? "", runMarks(s, new Map()));
   const autoOf = (p: Element): Auto => {
     const props = kid(p, "pPr"), num = kid(props, "numPr") ?? styleNum.get(val(kid(props, "pStyle")) ?? "");
     const id = val(kid(num, "numId")); if (!id || id === "0") return null;
     const level = Number(val(kid(num, "ilvl")) ?? 0), a = format.get(id);
     const fmt = val(kid(a ? kids(a, "lvl").find((l) => l.getAttribute("w:ilvl") === String(level)) : undefined, "numFmt")) ?? "decimal";
-    return { kind: /letter|roman/i.test(fmt) ? "letter" : fmt === "bullet" || fmt === "none" ? "bullet" : "number", level };
+    return { kind: /letter|roman/i.test(fmt) ? "letter" : fmt === "bullet" || fmt === "none" ? "bullet" : "number", level, marks: props ? runMarks(props, named) : 0 };
   };
 
   const lines: Line[] = [];
@@ -66,7 +69,7 @@ function readLines(bytes: Uint8Array): Line[] {
         else if (n === "noBreakHyphen") add("-", m);
         else if (n === "sym") add(/f0(fc|fe|52)/i.test(c.getAttribute("w:char") ?? "") ? "✓" : "", m);
         else if (n === "blip" || n === "imagedata") picture = true;
-        else walk(c, n === "r" && c.prefix === "w" ? runMarks(c) : m);
+        else walk(c, n === "r" && c.prefix === "w" ? runMarks(c, named) : m);
       }
     };
     walk(p, 0);
@@ -79,18 +82,22 @@ function readLines(bytes: Uint8Array): Line[] {
 
 const part = (l: Line, from: number, to = l.text.length, auto: Auto = null): Line => ({ text: l.text.slice(from, to), marks: l.marks.slice(from, to), auto, picture: false });
 
+/** Where an option starts. `tag` says how its letter is written, since some papers make only the letter bold. */
+type Spot = { at: number; end: number; key: string; tag: Marks };
 /**
  * Finds "A. … B. … C. …" inside one line. Two-column papers put A and C on one line and B and D on the next,
  * so a letter may be missed out, but only across a wide gap.
  */
-function splitOptions(l: Line, used: string[] = []): { at: number; end: number; key: string }[] {
-  const spots: { at: number; end: number; key: string }[] = [], taken = [...used];
-  const marker = /(^|\s+|[*✓✔√]\s*)(\(\s*([a-j])\s*\)|([a-j])\s*[.):\]])\s*(?=\S)/gi;
+function splitOptions(l: Line, used: string[] = []): Spot[] {
+  const spots: Spot[] = [], taken = [...used];
+  // "(a)" may touch the word or dots before it. "a." and "a)" need a space, or they could be the end of a word.
+  const marker = /(^|\s+|[*✓✔√]\s*|)\(\s*([a-j])\s*\)\s*(?=\S)|(^|\s+|[*✓✔√]\s*)([a-j])\s*[.):\]]\s*(?=\S)/gi;
   for (let m = marker.exec(l.text); m; m = marker.exec(l.text)) {
-    const key = (m[3] ?? m[4]).toUpperCase(), i = KEYS.indexOf(key), last = Math.max(-1, ...taken.map((k) => KEYS.indexOf(k)));
-    const wide = m.index === 0 || /\t|\s{2,}/.test(m[1]) || /[*✓✔√]/.test(m[1]);
-    if (taken.includes(key) || (taken.length ? i > last + 2 || (i !== last + 1 && !wide) : i !== 0)) { marker.lastIndex = m.index + Math.max(1, m[1].length); continue; }
-    spots.push({ at: m.index + (/[*✓✔√]/.test(m[1]) ? 0 : m[1].length), end: m.index + m[0].length, key }); taken.push(key);
+    const before = m[1] ?? m[3] ?? "", key = (m[2] ?? m[4]).toUpperCase(), i = KEYS.indexOf(key), last = Math.max(-1, ...taken.map((k) => KEYS.indexOf(k)));
+    const tick = /[*✓✔√]/.test(before), wide = m.index === 0 || /\t|\s{2,}/.test(before) || tick;
+    if (taken.includes(key) || (taken.length ? i > last + 2 || (i !== last + 1 && !wide) : i !== 0)) { marker.lastIndex = m.index + Math.max(1, before.length); continue; }
+    const at = m.index + (tick ? 0 : before.length), letter = l.text.toUpperCase().indexOf(key, m.index + before.length);
+    spots.push({ at, end: m.index + m[0].length, key, tag: l.marks[letter] ?? 0 }); taken.push(key);
   }
   return spots;
 }
@@ -101,7 +108,7 @@ const STAR = /[*✓✔√]|\(\s*(?:correct|right|answer|ans)\s*\)/i, STARS = /[*
 const clean = (t: string) => t.replace(/\s+/g, " ").trim();
 const same = (t: string) => clean(t).toLowerCase().replace(/[.;,]+$/, "");
 
-type Draft = Found & { lines: Line[]; loose: boolean };
+type Draft = Found & { lines: Line[]; tags: Marks[]; loose: boolean };
 
 function setAnswer(q: Draft, raw: string) {
   const t = clean(raw).replace(/[\])]+$/, "").trim(); if (!t) return;
@@ -119,7 +126,7 @@ export function parseLines(input: Line[]): { questions: Found[]; skipped: string
   const lonely = /^\s*(?:\(\s*(?:[a-j]|\d{1,3})\s*\)|(?:[a-j]|\d{1,3})\s*[.):])\s*$/i, joined: Line[] = [];
   for (const l of input) {
     const last = joined.at(-1);
-    if (last && !last.auto && lonely.test(last.text) && l.text.trim() && !lonely.test(l.text)) joined[joined.length - 1] = { text: last.text.trimEnd() + " " + l.text, marks: [...last.marks.slice(0, last.text.trimEnd().length), 0, ...l.marks], auto: null, picture: last.picture || l.picture };
+    if (last && (!last.auto && lonely.test(last.text) || /\(\s*[b-j]\s*\)\s*$/i.test(last.text)) && l.text.trim() && !lonely.test(l.text)) joined[joined.length - 1] = { text: last.text.trimEnd() + " " + l.text, marks: [...last.marks.slice(0, last.text.trimEnd().length), 0, ...l.marks], auto: last.auto, picture: last.picture || l.picture };
     else joined.push(l);
   }
   const lines: Line[] = joined.flatMap((l) => {
@@ -129,20 +136,20 @@ export function parseLines(input: Line[]): { questions: Found[]; skipped: string
   const list: Draft[] = [], skipped: string[] = [], key = new Map<number, string>();
   let q: Draft | null = null, inKey = false, keyCount = 0;
   const start = (l: Line, number: number, loose = false) => {
-    q = { number, prompt: "", options: [], right: [], truth: null, text: "", marks: 1, picture: false, lines: [], loose }; list.push(q); body(q, l);
+    q = { number, prompt: "", options: [], right: [], truth: null, text: "", marks: 1, picture: false, lines: [], tags: [], loose }; list.push(q); body(q, l);
   };
-  const option = (d: Draft, l: Line, letter?: string) => {
+  const option = (d: Draft, l: Line, letter?: string, tag: Marks = l.auto?.marks ?? 0) => {
     const k = letter ?? [...KEYS].find((x) => !d.options.some((o) => o.key === x)); if (!k) return;
-    d.options.push({ key: k, text: l.text }); d.lines.push(l);
+    d.options.push({ key: k, text: l.text }); d.lines.push(l); d.tags.push(tag);
   };
   // Question text, which may have its options on the same line.
   const body = (d: Draft, l: Line) => {
     if (l.picture) d.picture = true;
     const spots = d.options.length ? [] : splitOptions(l);
-    if (spots.length >= 2) { d.prompt = clean(d.prompt + " " + l.text.slice(0, spots[0].at)); spots.forEach((s, i) => option(d, part(l, s.end, spots[i + 1]?.at), s.key)); mark(d, l, spots); }
+    if (spots.length >= 2) { d.prompt = clean(d.prompt + " " + l.text.slice(0, spots[0].at)); spots.forEach((s, i) => option(d, part(l, s.end, spots[i + 1]?.at), s.key, s.tag)); mark(d, l, spots); }
     else d.prompt = (d.prompt ? d.prompt + "\n" : "") + clean(l.text);
   };
-  const mark = (d: Draft, l: Line, spots: { at: number; end: number; key: string }[]) => { const from = d.options.length - spots.length; spots.forEach((s, i) => { if (STAR.test(l.text.slice(s.at, s.end))) d.options[from + i].text += " *"; }); };
+  const mark = (d: Draft, l: Line, spots: Spot[]) => { const from = d.options.length - spots.length; spots.forEach((s, i) => { if (STAR.test(l.text.slice(s.at, s.end))) d.options[from + i].text += " *"; }); };
 
   lines.forEach((l, i) => {
     const t = l.text, cur = q as Draft | null;
@@ -163,7 +170,13 @@ export function parseLines(input: Line[]): { questions: Found[]; skipped: string
     if (cur) {
       if (l.auto) return option(cur, l); // An automatic a, b, c list, bullets, or an inner numbered list.
       const spots = splitOptions(l, cur.options.map((o) => o.key)), lead = /^\s*/.exec(t)![0].length;
-      if (spots[0] && (spots[0].at === lead || STAR.test(t.slice(0, spots[0].at + 1)))) { spots.forEach((s, k) => option(cur, part(l, s.end, spots[k + 1]?.at), s.key)); mark(cur, l, spots); return; }
+      if (spots[0] && (spots[0].at === lead || STAR.test(t.slice(0, spots[0].at + 1)))) { spots.forEach((s, k) => option(cur, part(l, s.end, spots[k + 1]?.at), s.key, s.tag)); mark(cur, l, spots); return; }
+      // A line broken with Enter: "God" on one line and "with us (c) God for us" on the next.
+      if (spots[0] && cur.options.length && splitOptions(l).length < 2) {
+        const n = cur.options.length - 1, rest = part(l, 0, spots[0].at), old = cur.lines[n];
+        cur.options[n].text += " " + rest.text; cur.lines[n] = { ...old, text: old.text + " " + rest.text, marks: [...old.marks, 0, ...rest.marks] };
+        spots.forEach((s, k) => option(cur, part(l, s.end, spots[k + 1]?.at), s.key, s.tag)); mark(cur, l, spots); return;
+      }
       if (!cur.options.length) return body(cur, l);
     }
     // No number: it is a question when its options come next or sit on the same line, otherwise a heading or note.
@@ -172,8 +185,8 @@ export function parseLines(input: Line[]): { questions: Found[]; skipped: string
   });
 
   list.forEach((d, i) => {
-    const order = d.options.map((o, k) => ({ o, l: d.lines[k] })).sort((x, y) => x.o.key < y.o.key ? -1 : 1);
-    d.options = order.map((x) => x.o); d.lines = order.map((x) => x.l);
+    const order = d.options.map((o, k) => ({ o, l: d.lines[k], t: d.tags[k] })).sort((x, y) => x.o.key < y.o.key ? -1 : 1);
+    d.options = order.map((x) => x.o); d.lines = order.map((x) => x.l); d.tags = order.map((x) => x.t);
     const m = /[[(]\s*(\d+(?:\.\d+)?)\s*marks?\s*[\])]/i.exec(d.prompt);
     if (m && Number(m[1]) > 0) { d.marks = Number(m[1]); d.prompt = clean(d.prompt.replace(m[0], "")); }
     const starred = d.options.filter((o) => STAR.test(o.text)).map((o) => o.key);
@@ -187,12 +200,14 @@ export function parseLines(input: Line[]): { questions: Found[]; skipped: string
     for (const bit of [HIGHLIGHT, COLOUR, UNDERLINE, BOLD]) {
       if (d.right.length || d.text || d.options.length < 2) break;
       const hit = d.options.filter((_, k) => { const l = d.lines[k], seen = [...l.text].map((c, n) => c.trim() ? l.marks[n] & bit : -1).filter((x) => x !== -1); return seen.length > 0 && seen.filter(Boolean).length >= seen.length * 0.8; });
-      if (hit.length === 1) d.right = [hit[0].key];
+      if (hit.length === 1) { d.right = [hit[0].key]; continue; }
+      const letter = d.options.filter((_, k) => d.tags[k] & bit); // Only the small letter is bold: (b)
+      if (letter.length === 1) d.right = [letter[0].key];
     }
     d.right = d.right.filter((k) => d.options.some((o) => o.key === k));
     d.options = d.options.filter((o) => o.text || d.right.includes(o.key));
   });
-  return { questions: list.filter((d) => d.prompt || d.options.length).map(({ lines: _l, loose: _s, ...rest }) => rest), skipped };
+  return { questions: list.filter((d) => d.prompt || d.options.length).map(({ lines: _l, tags: _t, loose: _s, ...rest }) => rest), skipped };
 }
 
 export const readWord = (bytes: Uint8Array) => parseLines(readLines(bytes));
