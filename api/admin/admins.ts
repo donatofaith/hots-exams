@@ -18,7 +18,7 @@ export default async function handler(req:any,res:any){
     FROM neon_auth."user" u JOIN app_users p ON p.auth_user_id=u.id WHERE lower(u.email)=${email} AND u."emailVerified"=true LIMIT 1`;
    if(!person)throw new ApiError(404,"Nobody has registered with that email yet. Ask them to create an account and log in once, then add them here.");
    if(person.role==="admin")throw new ApiError(409,person.name+" is already an admin.");
-   if(person.status!=="active")throw new ApiError(409,person.name+" was removed. Let them back in on the Students page first.");
+   if(person.status!=="active")throw new ApiError(409,person.name+" is blocked. Let them back in on the Students page first.");
    if(person.writing)throw new ApiError(409,person.name+" is writing an exam right now.");
    await sql`UPDATE app_users SET role='admin' WHERE auth_user_id=${person.id}::uuid`;
    await audit(admin.id,"admin.added","admin",person.id,{email});

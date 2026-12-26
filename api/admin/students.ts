@@ -27,6 +27,23 @@ export default async function handler(req:any,res:any){
    await audit(admin.id,action==="remove"?"student.removed":"student.restored","student",id);
    return res.status(200).json({ok:true,status});
   }
-  return sendMethodNotAllowed(res,["GET","PATCH"]);
+  if(req.method==="DELETE"){
+   const id=uuidValue(req.query?.id,"Student ID");
+   await sql`SELECT hots_finalize_due()`;
+   const [student]=await sql`
+    SELECT p.full_name AS name,(SELECT count(*)::int FROM exam_attempts a WHERE a.student_id=p.auth_user_id) AS exams,
+     EXISTS(SELECT 1 FROM exam_attempts a WHERE a.student_id=p.auth_user_id AND a.status='in_progress') AS writing
+    FROM app_users p WHERE p.auth_user_id=${id}::uuid AND p.role='student'`;
+   if(!student)throw new ApiError(404,"Student not found.");
+   if(student.writing)throw new ApiError(409,student.name+" is writing an exam right now. Block them, or wait until they finish.");
+   // Exams first, then the login. The profile and open sessions go with the login. Each step only ever touches a student.
+   await sql.transaction([
+    sql`DELETE FROM exam_attempts WHERE student_id=(SELECT auth_user_id FROM app_users WHERE auth_user_id=${id}::uuid AND role='student')`,
+    sql`DELETE FROM neon_auth."user" WHERE id=(SELECT auth_user_id FROM app_users WHERE auth_user_id=${id}::uuid AND role='student')`,
+    sql`INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(${admin.id}::uuid,'student.deleted','student',${id}::uuid,${JSON.stringify({exams:student.exams})}::jsonb)`
+   ]);
+   return res.status(200).json({ok:true});
+  }
+  return sendMethodNotAllowed(res,["GET","PATCH","DELETE"]);
  }catch(error){return sendError(res,error);}
 }

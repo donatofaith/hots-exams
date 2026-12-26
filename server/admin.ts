@@ -65,7 +65,7 @@ export async function requireAccount(request: RequestLike): Promise<Account> {
     `;
     user = await load();
   }
-  if (!user?.role || user.account_status !== "active") throw new ApiError(403, "This account has been removed. Speak to the seminary if this is a mistake.");
+  if (!user?.role || user.account_status !== "active") throw new ApiError(403, "This account has been blocked. Speak to the seminary if this is a mistake.");
   return { id:userId, email:user.email, name:user.full_name || user.name || user.email, role:user.role==="admin"?"admin":"student", school:user.school };
 }
 export async function requireAdmin(request: RequestLike) {
